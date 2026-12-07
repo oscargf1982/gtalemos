@@ -8,8 +8,8 @@
    Mentres o GLB carga, o coche usa a carrocería de sempre.
    ========================================================== */
 const CAR_MODELS = {
-  // a berlina clásica granate coa que comeza o xogo: un SEAT 124 (modelo de Oscar)
-  clasico: { url: 'models/seat124.gltf.json', paint: 'Carroceria', glass: 'Cristales', head: 'Faros', tail: 'Pilotos' },
+  // a berlina clásica granate coa que comeza o xogo: un SEAT 124 (modelo de Oscar, v4: cotas do plano oficial e superficies curvas)
+  clasico: { url: 'models/seat124.gltf.json?v=4', paint: 'Carroceria', glass: 'Cristales', head: 'Faros', tail: 'Pilotos' },
 };
 const _carTpl = {};
 
