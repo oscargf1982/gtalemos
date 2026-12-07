@@ -366,6 +366,7 @@ window.__diag=show;window.addEventListener('error',function(e){show('Erro: '+e.m
 var ce=console.error;console.error=function(){try{var t=Array.prototype.join.call(arguments,' ');if(/THREE|WebGL|shader|GL_/i.test(t))show(t.replace(/\n\s*\d+:/g,' ').slice(0,400))}catch(e){}return ce.apply(console,arguments)};
 document.addEventListener('webglcontextlost',function(){show('Perdeuse o contexto WebGL (memoria gráfica esgotada?). Proba calidade Baixa e recarga.')},true)})();</script>
 <script src="vendor/three.min.js"></script>
+<script src="vendor/GLTFLoader.js"></script>
 <script src="js/osmdata.js?v=1794136946"></script>
 <script src="js/catastro.js?v=1794136946"></script>
 <script src="js/alturas.js?v=1794136946"></script>
@@ -418,7 +419,8 @@ document.addEventListener('webglcontextlost',function(){show('Perdeuse o context
 <script src="js/sanpedro.js?v=1794136946"></script>
 <script src="js/avesprite.js?v=1794136946"></script>
 <script src="js/guia.js?v=1794137100"></script>
-<script src="js/game.js?v=1794137100"></script>
+<script src="js/modelos.js?v=1794137200"></script>
+<script src="js/game.js?v=1794137200"></script>
 
 </body>
 </html>

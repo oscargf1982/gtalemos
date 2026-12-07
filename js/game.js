@@ -156,7 +156,7 @@ function updateSky(dt, focus) {
 
 /* ---------- Actores iniciais ---------- */
 const CAR_MIX = ['compacto', 'compacto', 'compacto', 'berlina', 'berlina', 'suv', 'suv', 'furgoneta', 'deportivo', 'taxi'];
-function spawnVehicle(type, x, z, yaw, color) { const v = new Vehicle(type, color || pick(CAR_COLORS), scene); v.place(x, z, yaw); world.vehicles.push(v); return v; }
+function spawnVehicle(type, x, z, yaw, color) { const v = new Vehicle(type, color || pick(CAR_COLORS), scene); v.place(x, z, yaw); if (typeof applyCarModel === 'function') applyCarModel(v); world.vehicles.push(v); return v; }
 function pickNodeNear(x, z, r0, r1) {
   NODEGRID.query(x, z, r1, _pnq); const c = _pnq.filter(n => { const d = Math.hypot(n.x - x, n.z - z); return d > r0 && d < r1; });
   return c.length ? pick(c) : null;
