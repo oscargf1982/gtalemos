@@ -318,6 +318,7 @@ function setupInput() {
   $('btnMapClose').onclick = () => toggleMap(false);
   $('btnTravel').onclick = () => openTravel();
   $('hbMap').onclick = () => toggleMap(true);
+  { const mm = document.querySelector('.mm'); if (mm) mm.onclick = e => { e.stopPropagation(); if (!G.cine && !G.dialog) toggleMap(true); }; }
   $('hbInv').onclick = e => { e.stopPropagation(); toggleInventory(); };
   $('hbRadio').onclick = e => { e.stopPropagation(); radioCycle(); };
   $('hbTravel').onclick = () => quickTravel();
@@ -695,7 +696,7 @@ let mapBase, MAPS = 1.2; // px por metro
 const MAPO = { x: MAP.minX - 20, z: MAP.minZ - 20, w: (MAP.maxX - MAP.minX) + 40, h: (MAP.maxZ - MAP.minZ) + 40 };
 function buildMinimapBase() {
   const c = cnv(Math.ceil(MAPO.w * MAPS), Math.ceil(MAPO.h * MAPS)), x = c.getContext('2d');
-  x.fillStyle = '#26301f'; x.fillRect(0, 0, c.width, c.height);
+  x.fillStyle = '#17221e'; x.fillRect(0, 0, c.width, c.height);
   drawMapLayers(x, (wx, wz) => [(wx - MAPO.x) * MAPS, (wz - MAPO.z) * MAPS], MAPS);
   mapBase = c;
 }
@@ -704,20 +705,20 @@ function drawMapLayers(x, P, SC, vis) {
   const inView = pts => { if (!vis) return true; for (let i = 0; i < pts.length; i += Math.max(1, pts.length >> 3)) { const [a, b] = pts[i]; if (a > vis.x0 && a < vis.x1 && b > vis.z0 && b < vis.z1) return true; } const [a, b] = pts[0], [c2, d] = pts[pts.length - 1]; return (Math.min(a, c2) < vis.x1 && Math.max(a, c2) > vis.x0 && Math.min(b, d) < vis.z1 && Math.max(b, d) > vis.z0); };
   const poly = (pts, fill) => { if (!inView(pts)) return; x.beginPath(); pts.forEach(([a, b], i) => i ? x.lineTo(...P(a, b)) : x.moveTo(...P(a, b))); x.closePath(); x.fillStyle = fill; x.fill(); };
   const line = (pts, col, w) => { x.strokeStyle = col; x.lineWidth = w; x.lineJoin = 'round'; x.lineCap = 'round'; x.beginPath(); pts.forEach(([a, b], i) => i ? x.lineTo(...P(a, b)) : x.moveTo(...P(a, b))); x.stroke(); };
-  poly(URBAN, '#2c3328');
+  poly(URBAN, '#1f2d28');
   // monte
-  const [hx, hz] = P(HILL.x, HILL.z); const g = x.createRadialGradient(hx, hz, 10, hx, hz, HILL.r1 * SC); g.addColorStop(0, '#3a4a2c'); g.addColorStop(1, 'rgba(38,48,31,0)'); x.fillStyle = g; x.beginPath(); x.arc(hx, hz, HILL.r1 * SC, 0, 7); x.fill();
+  const [hx, hz] = P(HILL.x, HILL.z); const g = x.createRadialGradient(hx, hz, 10, hx, hz, HILL.r1 * SC); g.addColorStop(0, '#2c4433'); g.addColorStop(1, 'rgba(31,45,40,0)'); x.fillStyle = g; x.beginPath(); x.arc(hx, hz, HILL.r1 * SC, 0, 7); x.fill();
   // áreas de OSM
   for (const a of AREAS) {
-    const col = { park: '#35552c', grass: '#33502b', wood: '#2e4a26', cemetery: '#3a4a35', pitch: '#3f7a34', stadium: '#3f7a34', play: '#4a6a38', parking: '#3b3e42', plaza: '#5d5648', platform: '#6b6658' }[a.t];
+    const col = { park: '#2d4c36', grass: '#2b4834', wood: '#26412e', cemetery: '#33463a', pitch: '#346b3c', stadium: '#346b3c', play: '#3d5c42', parking: '#2c3834', plaza: '#4a5a52', platform: '#56605a' }[a.t];
     if (col) poly(a.p, col);
   }
   // río
-  for (let i = 0; i < RIVER.length - 1; i++) line([RIVER[i], RIVER[i + 1]], '#3d6f86', Math.max(2, (RIVER_W[i] + RIVER_W[i + 1] - 3) * SC));
+  for (let i = 0; i < RIVER.length - 1; i++) line([RIVER[i], RIVER[i + 1]], '#3f7d9c', Math.max(2, (RIVER_W[i] + RIVER_W[i + 1] - 3) * SC));
   // edificios
-  x.fillStyle = '#4a4d52';
+  x.fillStyle = '#34483f';
   for (const b of G.buildingsList) if (b.poly) { if (!inView(b.poly)) continue; x.beginPath(); b.poly.forEach(([a, c2], i) => i ? x.lineTo(...P(a, c2)) : x.moveTo(...P(a, c2))); x.closePath(); x.fill(); }
-  for (const z of G.monumentZones) poly(z, '#6e6352');
+  for (const z of G.monumentZones) poly(z, '#556650');
   for (const [z, c] of (G.mapExtra || [])) poly(z, c);
   // vías do tren
   for (const r of OSM.rails) line(r.p, '#6b5d4a', Math.max(1.5, 2.2 * SC));
@@ -726,21 +727,21 @@ function drawMapLayers(x, P, SC, vis) {
   const sorted = ROADS.slice().sort((a, b) => (order[a.type] - order[b.type]) || (a.major - b.major));
   for (const r of sorted) {
     if (!inView(r.pts)) continue;
-    if (r.type === 'track') line(r.pts, '#5b5440', 2 * SC);
-    else if (r.type === 'path') line(r.pts, '#77705e', Math.max(1, 1.8 * SC));
-    else if (r.type === 'ped') line(r.pts, '#b7a98c', r.w * SC);
-    else line(r.pts, r.major ? '#e6dcc0' : '#cfd0cc', Math.max(2, (r.w + (r.sw ? 1.5 : 0)) * SC));
+    if (r.type === 'track') line(r.pts, '#4c5c50', 2 * SC);
+    else if (r.type === 'path') line(r.pts, '#5f7368', Math.max(1, 1.8 * SC));
+    else if (r.type === 'ped') line(r.pts, '#93a69a', r.w * SC);
+    else line(r.pts, r.major ? '#f3f0e4' : '#cdd3c9', Math.max(2, (r.w + (r.sw ? 1.5 : 0)) * SC));
   }
   // castelo
-  x.strokeStyle = '#a89a7a'; x.lineWidth = 3 * SC; x.beginPath(); x.arc(hx, hz, (HILL.r0 - 1.5) * SC, 0, 7); x.stroke();
+  x.strokeStyle = '#8fa08a'; x.lineWidth = 3 * SC; x.beginPath(); x.arc(hx, hz, (HILL.r0 - 1.5) * SC, 0, 7); x.stroke();
 }
 const mini = { c: null, x: null };
 function drawMinimap() {
   if (!mini.c) { mini.c = $('mini'); mini.x = mini.c.getContext('2d'); }
-  const c = mini.c, x = mini.x, S = c.width, me = G.player.car || G.player.ped, zoom = G.player.car ? 1.1 + Math.min(0.9, G.player.car.speed / 30) : 1.0;
+  const c = mini.c, x = mini.x, S = c.width, me = G.player.car || G.player.ped, zoom = G.player.car ? 1.6 + Math.min(1.2, Math.abs(G.player.car.speed) / 25) : 1.5;
   const scale = MAPS / zoom * (S / 200);
   x.save(); x.clearRect(0, 0, S, S); x.beginPath(); x.arc(S / 2, S / 2, S / 2 - 2, 0, 7); x.clip();
-  x.fillStyle = '#1f2719'; x.fillRect(0, 0, S, S);
+  x.fillStyle = '#17221e'; x.fillRect(0, 0, S, S);
   const rot = camYaw;
   x.translate(S / 2, S / 2); x.rotate(rot);
   const sc = scale / MAPS;
@@ -748,8 +749,14 @@ function drawMinimap() {
   const W = (wx, wz) => [(wx - me.x) * MAPS * sc, (wz - me.z) * MAPS * sc];
   // ruta GPS
   const raceR = G.martin && G.martin.race && G.martin.race.type === 'cp'; // carreira de Martín: ruta amarela e grosa
-  if (G.route && G.route.length > 1) { if (raceR) { x.strokeStyle = 'rgba(0,0,0,.55)'; x.lineWidth = 9; x.lineJoin = 'round'; x.beginPath(); x.moveTo(0, 0); for (const n of G.route) x.lineTo(...W(n.x, n.z)); if (G.waypoint) x.lineTo(...W(G.waypoint.x, G.waypoint.z)); x.stroke(); }
-    x.strokeStyle = raceR ? '#ffd23a' : '#c36bff'; x.lineWidth = raceR ? 6 : 4; x.lineJoin = 'round'; x.beginPath(); x.moveTo(0, 0); for (const n of G.route) x.lineTo(...W(n.x, n.z)); if (G.waypoint) x.lineTo(...W(G.waypoint.x, G.waypoint.z)); x.stroke(); }
+  const GT = G.waypoint || G.curTarget;
+  if (G.route && G.route.length > 0 && GT) {
+    // ruta grosa amarela con bordo escuro (igual ca as frechas do chan)
+    const pts = (typeof GUIA !== 'undefined' && GUIA.poly) ? GUIA.poly.pts : [[me.x, me.z], ...G.route.map(n => [n.x, n.z]), [GT.x, GT.z]];
+    const path = () => { x.beginPath(); pts.forEach(([a, b], i) => i ? x.lineTo(...W(a, b)) : x.moveTo(...W(a, b))); };
+    x.lineJoin = 'round'; x.lineCap = 'round';
+    path(); x.strokeStyle = 'rgba(8,14,12,.85)'; x.lineWidth = raceR ? 15 : 13; x.stroke();
+    path(); x.strokeStyle = '#ffd23a'; x.lineWidth = raceR ? 9 : 8; x.stroke(); }
   // vehículos policiais e tren
   for (const v of world.vehicles) if (v.t.livery === 'police' && v.ai && v.ai.mode === 'chase') { const [a, b] = W(v.x, v.z); x.fillStyle = Math.floor(G.t * 6) % 2 ? '#2b5cff' : '#ff2b3a'; x.beginPath(); x.arc(a, b, 5, 0, 7); x.fill(); }
   if (G.trainBox) { const [a, b] = W(world.train.x, world.train.z); x.save(); x.translate(a, b); x.rotate(-world.train.yaw); x.fillStyle = '#e8e2d2'; x.fillRect(-3, -world.train.len / 2 * MAPS * sc, 6, world.train.len * MAPS * sc); x.restore(); }
@@ -762,14 +769,14 @@ function drawMinimap() {
     x.restore();
   };
   if (!G.mission) for (const m of G.missionMarkers) blip(m.def.at[0], m.def.at[1], save.done[m.def.id] ? '#9bd28a' : '#f2a33a', 'sq');
-  if (G.curTarget) blip(G.curTarget.x, G.curTarget.z, '#ff3d6e');
+  if (G.curTarget) blip(G.curTarget.x, G.curTarget.z, '#ff4d4d');
   if (G.mission && G.mission.def.steps === 'bars' && G._barMarkers) for (const b of G._barMarkers) blip(b.door.x, b.door.z, '#ffd75e');
   if (G.martin && G.martin.race && G.martin.race.type === 'cp') { const R = G.martin.race; R.cps.forEach((c, i) => { if (i >= R.i) blip(c.x, c.z, i === R.i ? '#ffd23a' : '#b8a35a'); }); }
-  if (G.waypoint) blip(G.waypoint.x, G.waypoint.z, '#c36bff');
+  if (G.waypoint) blip(G.waypoint.x, G.waypoint.z, '#ff4d4d');
   if (G.works) blip(G.works.center.x, G.works.center.z, '#ff8a1a', 'sq');
   // xogador
   x.save(); x.translate(S / 2, S / 2); x.rotate(rot + (G.player.car ? G.player.car.yaw : G.player.ped.yaw) * -1 + Math.PI);
-  x.fillStyle = '#fff'; x.strokeStyle = '#7a1f3d'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, -9); x.lineTo(6.5, 7); x.lineTo(0, 3.5); x.lineTo(-6.5, 7); x.closePath(); x.fill(); x.stroke(); x.restore();
+  x.scale(1.35, 1.35); x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 4; x.fillStyle = '#fff'; x.strokeStyle = '#0d1512'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, -9); x.lineTo(6.5, 7); x.lineTo(0, 3.5); x.lineTo(-6.5, 7); x.closePath(); x.fill(); x.stroke(); x.restore();
   // norte
   const r0 = S / 2 - 11;
   const npx = S / 2 + (0 * Math.cos(rot) - (-r0) * Math.sin(rot)), npy = S / 2 + (0 * Math.sin(rot) + (-r0) * Math.cos(rot));
@@ -823,13 +830,13 @@ function mapBindInput(c) {
 }
 function drawFullMap() {
   const c = $('fullmap'), x = c.getContext('2d'), dpr = devicePixelRatio, s = MV.s;
-  x.fillStyle = '#1a2116'; x.fillRect(0, 0, c.width, c.height);
+  x.fillStyle = '#131c19'; x.fillRect(0, 0, c.width, c.height);
   const [x0, z0] = mapS2W(0, 0), [x1, z1] = mapS2W(c.width, c.height);
   // base rápida cando o zoom é pequeno; vectorial cando te achegas
   if (s / dpr < 1.4) { const k = s / MAPS, [ox, oy] = mapW2S(MAPO.x, MAPO.z); x.imageSmoothingEnabled = true; x.drawImage(mapBase, ox, oy, mapBase.width * k, mapBase.height * k); }
-  else { x.fillStyle = '#26301f'; const [ox, oy] = mapW2S(MAPO.x, MAPO.z); x.fillRect(ox, oy, MAPO.w * s, MAPO.h * s); drawMapLayers(x, mapW2S, s, { x0: x0 - 30, x1: x1 + 30, z0: z0 - 30, z1: z1 + 30 }); }
+  else { x.fillStyle = '#17221e'; const [ox, oy] = mapW2S(MAPO.x, MAPO.z); x.fillRect(ox, oy, MAPO.w * s, MAPO.h * s); drawMapLayers(x, mapW2S, s, { x0: x0 - 30, x1: x1 + 30, z0: z0 - 30, z1: z1 + 30 }); }
   // ruta GPS
-  if (G.route && G.route.length > 1) { const me = G.player.car || G.player.ped; x.strokeStyle = '#c36bff'; x.lineWidth = Math.max(3 * dpr, 3 * s * 0.6); x.lineJoin = 'round'; x.beginPath(); x.moveTo(...mapW2S(me.x, me.z)); for (const n of G.route) x.lineTo(...mapW2S(n.x, n.z)); if (G.waypoint) x.lineTo(...mapW2S(G.waypoint.x, G.waypoint.z)); x.stroke(); }
+  const GT = G.waypoint || G.curTarget; if (G.route && G.route.length > 0 && GT) { const me = G.player.car || G.player.ped; const path = () => { x.beginPath(); x.moveTo(...mapW2S(me.x, me.z)); for (const n of G.route) x.lineTo(...mapW2S(n.x, n.z)); x.lineTo(...mapW2S(GT.x, GT.z)); }; x.lineJoin = 'round'; x.lineCap = 'round'; path(); x.strokeStyle = 'rgba(8,14,12,.85)'; x.lineWidth = Math.max(8 * dpr, 2.6 * s + 3 * dpr); x.stroke(); path(); x.strokeStyle = '#ffd23a'; x.lineWidth = Math.max(5 * dpr, 2.6 * s); x.stroke(); }
   // nomes das rúas ao achegarse
   if (s / dpr >= 2.2) {
     const seen = new Set(), fs = Math.round(clamp(4.2 * s / dpr, 11, 17) * dpr);
@@ -848,10 +855,10 @@ function drawFullMap() {
   else for (const z of G.namedZones || []) { if (!z.n || z.p.length < 3) continue; const [cx, cz] = polyCentroid(z.p), [a, b] = mapW2S(cx, cz); if (a < 0 || b < 0 || a > c.width || b > c.height) continue; x.font = `700 ${Math.round(13 * dpr)}px "Barlow Condensed", sans-serif`; x.lineWidth = 3 * dpr; x.strokeStyle = 'rgba(15,18,15,.8)'; x.strokeText(z.n.toUpperCase(), a, b); x.fillStyle = '#ffd98a'; x.fillText(z.n.toUpperCase(), a, b); }
   x.textAlign = 'left';
   for (const m of G.missionMarkers) { const [a, b] = mapW2S(m.def.at[0], m.def.at[1]); x.fillStyle = save.done[m.def.id] ? '#9bd28a' : '#f2a33a'; x.fillRect(a - 7 * dpr, b - 7 * dpr, 14 * dpr, 14 * dpr); x.fillStyle = '#f2ecdc'; x.font = `600 ${13 * dpr}px Barlow Condensed, sans-serif`; x.fillText(m.def.name, a + 11 * dpr, b + 4 * dpr); }
-  if (G.waypoint) { const [a, b] = mapW2S(G.waypoint.x, G.waypoint.z); x.fillStyle = '#c36bff'; x.strokeStyle = '#111'; x.lineWidth = 2 * dpr; x.beginPath(); x.arc(a, b, 8 * dpr, 0, 7); x.fill(); x.stroke(); }
+  if (G.waypoint) { const [a, b] = mapW2S(G.waypoint.x, G.waypoint.z); x.fillStyle = '#ff4d4d'; x.strokeStyle = '#111'; x.lineWidth = 2 * dpr; x.beginPath(); x.arc(a, b, 8 * dpr, 0, 7); x.fill(); x.stroke(); }
   if (G.works) { const [a, b] = mapW2S(G.works.center.x, G.works.center.z); x.fillStyle = '#ff8a1a'; x.fillRect(a - 8 * dpr, b - 8 * dpr, 16 * dpr, 16 * dpr); }
   const me = G.player.car || G.player.ped, [px, py] = mapW2S(me.x, me.z), yaw = G.player.car ? G.player.car.yaw : G.player.ped.yaw;
-  x.save(); x.translate(px, py); x.rotate(Math.PI - yaw); x.scale(dpr * 1.3, dpr * 1.3); x.fillStyle = '#fff'; x.strokeStyle = '#7a1f3d'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, -9); x.lineTo(6.5, 7); x.lineTo(0, 3.5); x.lineTo(-6.5, 7); x.closePath(); x.fill(); x.stroke(); x.restore();
+  x.save(); x.translate(px, py); x.rotate(Math.PI - yaw); x.scale(dpr * 1.3, dpr * 1.3); x.fillStyle = '#fff'; x.strokeStyle = '#0d1512'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, -9); x.lineTo(6.5, 7); x.lineTo(0, 3.5); x.lineTo(-6.5, 7); x.closePath(); x.fill(); x.stroke(); x.restore();
   // escala
   const m100 = 100 * s; x.fillStyle = 'rgba(15,18,15,.8)'; x.fillRect(c.width - m100 - 30 * dpr, c.height - 34 * dpr, m100 + 20 * dpr, 24 * dpr); x.fillStyle = '#f2ecdc'; x.fillRect(c.width - m100 - 20 * dpr, c.height - 18 * dpr, m100, 3 * dpr); x.font = `600 ${12 * dpr}px Barlow Condensed, sans-serif`; x.textAlign = 'center'; x.fillText(Math.round(100 / 0.65) + ' m', c.width - m100 / 2 - 20 * dpr, c.height - 24 * dpr);
 }
@@ -860,14 +867,17 @@ function setWaypoint(x, z) {
   G.waypoint = { x, z }; G._routeT = 0; toast('Destino marcado no GPS');
 }
 function updateRoute(dt) {
-  if (!G.waypoint) return;
   const me = G.player.car || G.player.ped;
-  if (Math.hypot(me.x - G.waypoint.x, me.z - G.waypoint.z) < 12) { setWaypoint(null); toast('Chegaches ao destino'); return; }
+  // destino: o marcado polo xogador ou, se non hai, o obxectivo da misión
+  const T = G.waypoint || G.curTarget;
+  if (!T) { G.route = null; G._routeTo = null; return; }
+  if (G.waypoint && Math.hypot(me.x - G.waypoint.x, me.z - G.waypoint.z) < 12) { setWaypoint(null); toast('Chegaches ao destino'); return; }
+  if (G._routeTo !== T || G._routeMode !== !!G.player.car) { G._routeTo = T; G._routeMode = !!G.player.car; G._routeT = 0; }
   G._routeT -= dt; if (G._routeT > 0) return; G._routeT = 1.2;
   const f = n => n.edges.some(e => e.road.type === 'car');
   // a pé tamén valen rúas peonís, escaleiras e camiños (se non, as prazas peonís quedaban sen ruta)
-  if (!G.player.car) { const r = pathTo(nearestNode(me.x, me.z), nearestNode(G.waypoint.x, G.waypoint.z), false); if (r) { G.route = r; return; } }
-  const a = nearestNode(me.x, me.z, f), b = nearestNode(G.waypoint.x, G.waypoint.z, f);
+  if (!G.player.car) { const r = pathTo(nearestNode(me.x, me.z), nearestNode(T.x, T.z), false); if (r) { G.route = r; return; } }
+  const a = nearestNode(me.x, me.z, f), b = nearestNode(T.x, T.z, f);
   G.route = pathTo(a, b) || null;
 }
 let toastT = 0;
@@ -1038,7 +1048,7 @@ function loop(now) {
     simulate(dt, false);
     updateCamera(dt);
     const f = G.player.car || G.player.ped; updateSky(dt, { x: f.x, y: f.y || 0, z: f.z });
-    updateMission(dt); updateStory(dt); updateBottles(dt); updateWanted(dt); updateRoute(dt); updateHUD(dt);
+    updateMission(dt); updateStory(dt); updateBottles(dt); updateWanted(dt); updateRoute(dt); if (typeof updateGuide === 'function') updateGuide(dt); updateHUD(dt);
     drawMinimap();
   }
   G.sfx.update(dt);

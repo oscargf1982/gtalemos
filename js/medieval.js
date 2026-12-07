@@ -237,7 +237,7 @@ function updateMedieval(dt) {
   }
   // tiro con arco
   for (const a of M.archers || []) {
-    const p = a.p; p.walk = 0; a.t -= dt; const tg = M.targets[a.ti + (Math.floor(G.t / 7) % 2)];
+    const p = a.p; p.walk = 0; a.t -= dt; const tg = M.targets[a.ti + (Math.floor(G.t / 7) % 2)]; if (!tg) continue;
     p.yaw = Math.atan2(tg.x - p.x, tg.z - p.z);
     const draw = clamp(1 - a.t / 1.5, 0, 1); p.arms = [-1.55, 0.05, 0.05, -1.55, -0.1, 0.2 + draw * 2.0];
     const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);

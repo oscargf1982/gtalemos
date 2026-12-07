@@ -85,7 +85,15 @@ button, select { font: inherit; }
 #stars span.on { color: #fff6e0; -webkit-text-stroke: 1.5px #000; text-shadow: 0 0 10px var(--sodium); }
 #stars.blink span.on { animation: blink .6s steps(2) infinite; }
 @keyframes blink { 50% { opacity: .2; } }
-.mm { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px)); width: 200px; height: 200px; border-radius: 50%; box-shadow: 0 0 0 3px var(--slate), 0 0 0 5px var(--wine), 0 8px 24px #0009; background: #1f2719; }
+.mm { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px)); width: 200px; height: 200px; border-radius: 50%; box-shadow: 0 0 0 3px #0d1512, 0 0 0 4px #ffffff26, 0 8px 24px #0009; background: #17221e; pointer-events: auto; }
+#mmMap { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); font: 700 12px var(--ui, Barlow, sans-serif); color: #e8efe9; background: #0d1512d9; border: 1px solid #ffffff30; border-radius: 6px; padding: 3px 7px; cursor: pointer; }
+#mmMap kbd { font: inherit; opacity: .7; margin-left: 2px; }
+#navCard { position: absolute; left: calc(max(16px, env(safe-area-inset-left, 0px)) + 216px); bottom: max(16px, env(safe-area-inset-bottom, 0px)); width: 250px; background: linear-gradient(180deg, #121a17f2, #0d1412f2); border-left: 4px solid #ffd23a; padding: 10px 14px 12px; color: #eef2ec; font-family: Barlow, sans-serif; box-shadow: 0 6px 20px #0008; }
+#navCard .nv-t { font-weight: 700; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#navCard .nv-d { color: #ffd23a; font-size: 15px; margin-top: 2px; }
+#navCard .nv-i { display: flex; gap: 10px; align-items: center; margin-top: 8px; font-size: 15px; line-height: 1.25; }
+#navCard .nv-ic { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 8px; background: #ffd23a; color: #111; display: grid; place-items: center; font-size: 22px; font-weight: 800; }
+@media (max-width: 900px) and (pointer: fine) { #navCard { width: 200px; padding: 8px 10px 9px; } #navCard .nv-t { font-size: 14px; } #navCard .nv-i { font-size: 13px; } }
 #mini { width: 100%; height: 100%; border-radius: 50%; display: block; }
 .br { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 #zone { font-family: var(--display); font-weight: 800; font-size: 34px; text-transform: uppercase; color: var(--granite); -webkit-text-stroke: 1px #000; paint-order: stroke fill; text-shadow: 0 2px 10px #000a; opacity: 0; transform: translateY(8px); transition: opacity .5s, transform .5s; }
@@ -151,6 +159,9 @@ button, select { font: inherit; }
 .tbtop .tb { width: 46px; height: 46px; font-size: 18px; }
 @media (pointer: coarse) {
   .mm { width: 112px; height: 112px; left: max(14px, env(safe-area-inset-left, 0px)); top: max(12px, env(safe-area-inset-top, 0px)); bottom: auto; }
+  #mmMap { display: none; }
+  #navCard { left: max(14px, env(safe-area-inset-left, 0px)); top: calc(max(12px, env(safe-area-inset-top, 0px)) + 122px); bottom: auto; width: 168px; padding: 6px 9px 8px; }
+  #navCard .nv-t { font-size: 13px; } #navCard .nv-d { font-size: 12px; } #navCard .nv-i { font-size: 12px; margin-top: 5px; gap: 7px; } #navCard .nv-ic { width: 24px; height: 24px; font-size: 16px; border-radius: 6px; }
   #mission { left: calc(max(14px, env(safe-area-inset-left, 0px)) + 126px); top: max(12px, env(safe-area-inset-top, 0px)); max-width: 38vw; padding: 6px 10px 7px; }
   #mText { font-size: 15px; } #mTimer { font-size: 22px; }
   .tbtop { right: calc(max(16px, env(safe-area-inset-right, 0px)) + 150px); top: max(12px, env(safe-area-inset-top, 0px)); flex-direction: row; }
@@ -305,7 +316,8 @@ button, select { font: inherit; }
   <div id="mission" hidden><div id="mName"></div><div id="mText"></div><div id="mTimer"></div></div>
   <div class="tr"><div id="clock">18:36</div><div id="money">0 €</div><div id="stars"></div></div>
   <div class="hud-btns"><button id="hbMap" type="button">Mapa <kbd>M</kbd></button><button id="hbTravel" type="button">Viaxe rápida <kbd>Y</kbd></button><button id="hbInv" type="button">Mochila <kbd>I</kbd></button><button id="hbRadio" type="button">Radio <kbd>R</kbd></button></div>
-  <div class="mm"><canvas id="mini" width="400" height="400"></canvas></div>
+  <div class="mm"><canvas id="mini" width="400" height="400"></canvas><button id="mmMap" type="button" title="Mapa (M)">⊞ <kbd>M</kbd></button></div>
+  <div id="navCard" hidden></div>
   <div class="br"><div id="zone"></div><div id="speedo" hidden><div id="spd">0</div><div class="spd-meta"><small>KM/H</small><span id="gear">1</span><div class="dmg-track"><div id="dmg"></div></div></div></div></div>
   <div id="vname"></div>
   <div id="toast"></div>
@@ -388,7 +400,7 @@ document.addEventListener('webglcontextlost',function(){show('Perdeuse o context
 <script src="js/virginia.js?v=1794136946"></script>
 <script src="js/carude.js?v=1794136946"></script>
 <script src="js/concello.js?v=1794136946"></script>
-<script src="js/medieval.js?v=1794136946"></script>
+<script src="js/medieval.js?v=1794137100"></script>
 <script src="js/zonas.js?v=1794136946"></script>
 <script src="js/radio.js?v=1794136946"></script>
 <script src="js/carmina.js?v=1794136946"></script>
@@ -405,7 +417,8 @@ document.addEventListener('webglcontextlost',function(){show('Perdeuse o context
 <script src="js/melenas.js?v=1794136946"></script>
 <script src="js/sanpedro.js?v=1794136946"></script>
 <script src="js/avesprite.js?v=1794136946"></script>
-<script src="js/game.js?v=1794136946"></script>
+<script src="js/guia.js?v=1794137100"></script>
+<script src="js/game.js?v=1794137100"></script>
 
 </body>
 </html>
