@@ -9,7 +9,7 @@
    ========================================================== */
 const CAR_MODELS = {
   // a berlina clásica granate coa que comeza o xogo: un SEAT 124 (modelo de Oscar)
-  clasico: { url: 'models/seat124.glb', paint: 'Carroceria', glass: 'Cristales', head: 'Faros', tail: 'Pilotos' },
+  clasico: { url: 'models/seat124.gltf.json', paint: 'Carroceria', glass: 'Cristales', head: 'Faros', tail: 'Pilotos' },
 };
 const _carTpl = {};
 
