@@ -11,7 +11,7 @@ const CAR_TYPES = {
   deportivo: { L: 4.4, W: 1.9, wb: 2.6, wr: 0.34, mass: 1380, power: 300e3, maxF: 10500, grip: 1.25, steer: 0.6, prof: 'sport', sill: 0.22, nameG: 'Deportivo' },
   policia: { L: 4.5, W: 1.86, wb: 2.7, wr: 0.37, mass: 1650, power: 190e3, maxF: 8800, grip: 1.12, steer: 0.6, prof: 'suv', sill: 0.38, livery: 'police', nameG: 'Policía Local' },
   taxi: { L: 4.65, W: 1.82, wb: 2.8, wr: 0.33, mass: 1450, power: 130e3, maxF: 6800, grip: 1.08, steer: 0.58, prof: 'sedan', sill: 0.28, livery: 'taxi', nameG: 'Taxi' },
-  clasico: { L: 4.04, W: 1.62, wb: 2.42, wr: 0.31, mass: 960, power: 48e3, maxF: 4200, grip: 0.92, steer: 0.62, prof: 'classic', sill: 0.3, nameG: 'Berlina clásica', classic: true },
+  clasico: { L: 4.04, W: 1.62, wb: 2.42, wr: 0.31, mass: 960, power: 48e3, maxF: 4200, grip: 0.92, steer: 0.62, prof: 'classic', sill: 0.3, nameG: 'S-124', classic: true },
   moto: { L: 2.1, W: 0.8, wb: 1.42, wr: 0.31, mass: 230, power: 40e3, maxF: 2900, grip: 1.15, steer: 0.5, prof: 'moto', sill: 0.3, moto: true, nameG: 'Moto do sorteo' },
   bus: { L: 12, W: 2.5, wb: 6.0, wr: 0.5, mass: 11000, power: 230e3, maxF: 42000, grip: 0.95, steer: 0.62, prof: 'bus', sill: 0.38, livery: 'bus', nameG: 'Autobús urbano' },
 };

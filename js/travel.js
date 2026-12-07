@@ -154,7 +154,7 @@ function endIntro() {
   if (G.story) { storyAfterIntro(); return; }
   if (G.martin) { martinAfterIntro(); return; }
   setTimeout(() => toast('Benvido a Monforte! Iván Nogal, o de Renfe que está aí ao lado, pode axudarche. Pancho Camisolas espérate na Praza da Compañía (marcada no GPS).', 6), 400);
-  setTimeout(() => toast(isTouch ? 'A túa berlina clásica granate está aparcada aí diante, na Praza da Estación (⇅ para subir)' : 'A túa berlina clásica granate está aparcada aí diante, na Praza da Estación (F para subir)', 5), 6200);
+  setTimeout(() => toast(isTouch ? 'O teu S-124 granate está aparcada aí diante, na Praza da Estación (⇅ para subir)' : 'O teu S-124 granate está aparcada aí diante, na Praza da Estación (F para subir)', 5), 6200);
   setTimeout(() => { if (G._worksIntro) toast(G._worksIntro, 5); }, 11800);
   const pa = NPCS.find(n => n.id === 'pacho'); if (pa && G.quest.state === 'none') setWaypoint(pa.p.x, pa.p.z);
 }

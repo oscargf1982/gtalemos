@@ -8,8 +8,8 @@
    Mentres o GLB carga, o coche usa a carrocería de sempre.
    ========================================================== */
 const CAR_MODELS = {
-  // a berlina clásica granate coa que comeza o xogo: un SEAT 124 (modelo de Oscar, v4: cotas do plano oficial e superficies curvas)
-  clasico: { url: 'models/seat124.gltf.json?v=4', paint: 'Carroceria', glass: 'Cristales', head: 'Faros', tail: 'Pilotos' },
+  // o S-124 granate co que comeza o xogo: un SEAT 124 (modelo de Oscar, v4: cotas do plano oficial e superficies curvas)
+  clasico: { url: 'models/seat124.gltf.json?v=5', paint: 'Carroceria', color: '#a01c30', glass: 'Cristales', head: 'Faros', tail: 'Pilotos' },
 };
 const _carTpl = {};
 
@@ -23,6 +23,7 @@ function loadCarModels() {
         if (!o.isMesh) return;
         // sen mapa de contorno os metais puros quedan negros: rebaixámolos
         const m = o.material; if (m && m.metalness > 0.45) { m.metalness = 0.45; m.roughness = Math.max(m.roughness, 0.25); }
+        if (o.geometry && !o.geometry.attributes.normal) o.geometry.computeVertexNormals();
         o.castShadow = true; o.receiveShadow = true;
       });
       _carTpl[type] = root;
@@ -47,7 +48,11 @@ function applyCarModel(v) {
     const k = /^roda_(FL|FR|RL|RR)_/.exec(o.name);
     if (k) { (wheelParts[k[1]] = wheelParts[k[1]] || []).push(o); continue; }
     o.matrix.copy(o.matrixWorld); o.matrix.decompose(o.position, o.quaternion, o.scale);
-    if (o.name === M.paint) o.material = paintMat(v.color, true);
+    if (o.name === M.paint) {
+      // granate escuro (cor sRGB pasada a lineal) con verniz
+      const k = 'glbPaint_' + v.type;
+      o.material = _carTpl[k] || (_carTpl[k] = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(M.color || '#a01c30').convertSRGBToLinear(), metalness: 0.08, roughness: 0.34, clearcoat: 0.5, clearcoatRoughness: 0.1 }));
+    }
     if (o.name === M.glass && VMAT.glass) o.material = VMAT.glass;
     if (o.name === M.head && VMAT.head) { o.material = VMAT.head; v.headM = o; }
     if (o.name === M.tail && VMAT.tail) { o.material = VMAT.tail; v.tailM = o; }
