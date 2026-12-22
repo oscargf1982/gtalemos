@@ -229,7 +229,12 @@ function xaciaFoot(dt) {
     const ns = lerp(cur, tv, Math.min(1, dt * (tv > cur ? 6 : 9)));
     XA.vx = Math.sin(p.yaw) * ns; XA.vz = Math.cos(p.yaw) * ns; XA.vy = 0;
     // premer: enganchar a corda á cornixa (se non hai ningunha a tiro, salto alto)
-    if (press) { if (!xaAttach(p, true)) { XA.vy = XA_JUMP + (water ? 2 : 0); XA.st = 'air'; } if (water) xaSplash(p, 14); }
+    // primeira pulsación: salto (a corda lánzase coa seguinte, xa no aire)
+    if (press) {
+      XA.vy = XA_JUMP + (water ? 2 : 0); XA.st = 'air'; XA.glide = false;
+      if (Math.hypot(XA.vx, XA.vz) < 3) { XA.vx += Math.sin(p.yaw) * 3; XA.vz += Math.cos(p.yaw) * 3; }
+      if (water) xaSplash(p, 14);
+    }
   } else if (XA.st === 'wall') {
     // trepar: adiante/atrás sobe e baixa, os lados móvense pola fachada; premer salta fóra da parede
     const W = XA.wall, tx = -W.nz, tz = W.nx;
@@ -239,11 +244,20 @@ function xaciaFoot(dt) {
     p.yaw = Math.atan2(-W.nx, -W.nz);
     if (press) { XA.st = 'air'; XA.wall = null; XA.vx = W.nx * 7 + tx * lat; XA.vz = W.nz * 7 + tz * lat; XA.vy = 9.5; XA.wallCd = 0.35; }
   } else {
-    // no aire: gravidade, un pouco de control e cordas
-    XA.vy -= XA_G * dt;
-    if (mag > 0.05) { XA.vx += wx / wl * 5.5 * mag * dt; XA.vz += wz / wl * 5.5 * mag * dt; }
-    // cada pulsación no aire engancha outra cornixa
-    if (XA.st === 'air' && press) xaAttach(p, false);
+    // no aire: cada pulsación engancha a corda; se non hai onde, planea mentres se manteña premido
+    if (XA.st === 'air' && press) { XA.glide = !xaAttach(p, false); XA.glideT = 0; }
+    if (XA.glide && (!IN.jump || XA.st !== 'air')) XA.glide = false;
+    if (XA.glide) {
+      // planear: brazos abertos, caída lenta e sen perder o avance; segue buscando onde enganchar
+      XA.vy = XA.vy > 0 ? XA.vy - XA_G * dt : lerp(XA.vy, -2.2, Math.min(1, dt * 3));
+      let hs = Math.hypot(XA.vx, XA.vz), hx = hs > 0.5 ? XA.vx / hs : Math.sin(p.yaw), hz = hs > 0.5 ? XA.vz / hs : Math.cos(p.yaw);
+      if (mag > 0.05) { const cur = Math.atan2(hx, hz), na = cur + clamp(angDiff(cur, Math.atan2(wx / wl, wz / wl)), -1, 1) * 1.8 * dt; hx = Math.sin(na); hz = Math.cos(na); }
+      hs = lerp(hs, Math.max(hs, 11), Math.min(1, dt * 0.8)); XA.vx = hx * hs; XA.vz = hz * hs;
+      XA.glideT = (XA.glideT || 0) + dt; if (XA.glideT > 0.25) { XA.glideT = 0; if (xaAttach(p, false)) XA.glide = false; }
+    } else {
+      XA.vy -= XA_G * dt;
+      if (mag > 0.05) { XA.vx += wx / wl * 5.5 * mag * dt; XA.vz += wz / wl * 5.5 * mag * dt; }
+    }
   }
   if (XA.st === 'swing' && !IN.jump) xaRelease();          // soltar a tecla: soltar a corda
   // integrar
@@ -348,7 +362,7 @@ function xaMissions() {
   return [
     { id: 'voo', name: 'Primeiro voo', time: 0, hour: 11,
       intro: [['A Xacia', 'Douscentos anos na poza da Ponte Vella e hoxe saio a mirar. A vila medrou... e o río, minguou.'], ['A Xacia', 'Imos ver se as cordas de auga aínda me aguantan. Ata a Torre da Homenaxe, de cornixa en cornixa.']],
-      tip: isTouch ? 'Preme AUGA para enganchar a corda nunha cornixa, mantelo para balancearte e solta para saír disparada. Outra pulsación, outra cornixa. Contra unha fachada, trepas por ela (AUGA para saltar fóra).' : 'Preme Espazo para enganchar a corda nunha cornixa, mantelo para balancearte e solta para saír disparada. Outra pulsación, outra cornixa. Se chocas cunha fachada, trepas por ela (W sobe, S baixa, Espazo salta fóra).',
+      tip: isTouch ? 'AUGA: a primeira pulsación salta; a segunda, xa no aire, engancha a corda e mantela premida para balancearte. Se non hai onde enganchar, planeas. Contra unha fachada, trepas por ela.' : 'Espazo: a primeira pulsación salta; a segunda, xa no aire, engancha a corda e mantela premida para balancearte. Se non hai onde enganchar, planeas. Se chocas cunha fachada, trepas (W sobe, S baixa, Espazo salta fóra).',
       rings: [[-100, 120], [-40, 210], [30, 262], [110, 170], [T.x, T.z, 'torre']],
       outro: [['A Xacia', 'Dende aquí vese todo: o Cabe, o mosteiro, as vías... e unha mancha escura augas arriba.']] },
     { id: 'lixo', name: 'Lixo no Cabe', time: 150, hour: 13, items: 6,

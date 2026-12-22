@@ -71,6 +71,8 @@ function updateXaciaModel(dt) {
     _va.set(XA.anchor.x - p.x, XA.anchor.y - (p.y + 1.6), XA.anchor.z - p.z).normalize();
     _qa.setFromUnitVectors(_vb.set(0, 1, 0), _va); _qa.slerp(new THREE.Quaternion(), 0.45);   // non totalmente aliñada coa corda
     _qb.premultiply(_qa); tilt = 1;
+  } else if (st === 'air' && XA.glide) {
+    _qa.setFromAxisAngle(_vb.set(1, 0, 0), 1.15); _qb.multiply(_qa); tilt = 1;
   } else if (st === 'air') {
     const vy = XA.vy; _qa.setFromAxisAngle(_vb.set(1, 0, 0), clamp(sp / 30, 0, 0.5) * (vy > 0 ? 0.6 : 1)); _qb.multiply(_qa);
   } else if (water && sp > 4) { _qa.setFromAxisAngle(_vb.set(1, 0, 0), 0.25); _qb.multiply(_qa); }
@@ -91,6 +93,14 @@ function updateXaciaModel(dt) {
     xamRot('Spine', -run * 0.18, 0, 0, K); xamRot('Chest', S(T * 1.6) * 0.02 * (1 - walk), 0, -s * 0.12 * walk, K);
     xamRot('Head', run * 0.12, 0, 0, K); xamRot('Hips', 0, 0, s * 0.08 * walk, K);
     if (walk > 0.2) XAM.root.position.y += Math.abs(c) * 0.05 * walk;
+  } else if (st === 'air' && XA.glide) {
+    // planear: brazos en cruz que se moven un pouco, pernas estiradas cara atrás
+    const rx = -C(p.yaw), rz = S(p.yaw), fl = S(T * 5) * 0.12;
+    xamAim('UpperArm_L', rx, 0.08 + fl, rz, K * 0.6); xamAim('UpperArm_R', -rx, 0.08 - fl, -rz, K * 0.6);
+    xamRot('Forearm_L', 0, 0, 0, K); xamRot('Forearm_R', 0, 0, 0, K);
+    xamRot('Thigh_L', 0.15, 0, 0.05, K * 0.5); xamRot('Thigh_R', 0.15, 0, -0.05, K * 0.5);
+    xamRot('Shin_L', 0.15, 0, 0, K * 0.5); xamRot('Shin_R', 0.15, 0, 0, K * 0.5);
+    xamRot('Spine', -0.1, 0, 0, K); xamRot('Chest', 0, 0, 0, K); xamRot('Head', -0.7, 0, 0, K); xamRot('Hips', 0, 0, 0, K);
   } else if (st === 'air') {
     const up = XA.vy > 0;
     xamRot('Thigh_L', -0.9, 0, 0.1, K * 0.6); xamRot('Thigh_R', up ? -0.3 : -0.6, 0, -0.1, K * 0.6);
@@ -119,7 +129,7 @@ function updateXaciaModel(dt) {
     xamRot('Spine', 0, 0, 0, K); xamRot('Chest', 0, 0, 0, K); xamRot('Head', -0.2, 0, 0, K); xamRot('Hips', 0, 0, 0, K);
   }
   // cola con movemento secundario (máis rápida canto máis velocidade)
-  const tw = T * (3 + sp * 0.3), ta = 0.12 + clamp(sp / 20, 0, 0.25);
+  const gl = st === 'air' && XA.glide, tw = T * (gl ? 7 : 3 + sp * 0.3), ta = gl ? 0.45 : 0.12 + clamp(sp / 20, 0, 0.25);
   xamRot('TailBase', 0.1, 0, 0, K);
   xamRot('Tail_01', 0.15 + (st !== 'ground' ? 0.25 : 0), S(tw) * ta, 0, K);
   xamRot('Tail_02', 0.1, S(tw - 0.8) * ta * 1.3, 0, K);
