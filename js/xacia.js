@@ -71,6 +71,37 @@ function xaPointsNear(x, z, r) {
   return out;
 }
 /* chan baixo os pés: rúa ou tellado (se xa estamos por riba del) */
+// ¿o movemento (x0,z0)→(x1,z1) á altura y atravesa a fachada dun edificio máis alto ca nós?
+function xaWallHit(x0, z0, x1, z1, y) {
+  const mx = Math.min(x0, x1) - 1, Mx = Math.max(x0, x1) + 1, mz = Math.min(z0, z1) - 1, Mz = Math.max(z0, z1) + 1;
+  let best = null, bt = 2;
+  for (const b of xaNear((x0 + x1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2 + 2)) {
+    const bb = b._bb; if (bb.x1 < mx || bb.x0 > Mx || bb.z1 < mz || bb.z0 > Mz) continue;
+    if (!(y < b._top - 0.3) || y + 1.8 < (b.y0 || 0) - 2) continue;
+    const P = b.poly;
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], c = P[(i + 1) % P.length], ex = c[0] - a[0], ez = c[1] - a[1];
+      const dx = x1 - x0, dz = z1 - z0, den = dx * ez - dz * ex; if (Math.abs(den) < 1e-9) continue;
+      const t = ((a[0] - x0) * ez - (a[1] - z0) * ex) / den, u = ((a[0] - x0) * dz - (a[1] - z0) * dx) / den;
+      if (t < 0 || t > 1 || u < 0 || u > 1 || t >= bt) continue;
+      const el = Math.hypot(ex, ez) || 1; let nx = ez / el, nz = -ex / el;
+      if ((x0 - a[0]) * nx + (z0 - a[1]) * nz < 0) { nx = -nx; nz = -nz; }     // normal cara a fóra (onde estabamos)
+      bt = t; best = { b, nx, nz, hx: x0 + dx * t, hz: z0 + dz * t };
+    }
+  }
+  return best;
+}
+const XA_WALLD = 0.6;   // distancia á fachada mentres trepa
+function xaEnterWall(p, w) {
+  if (w.b._top - p.y < 1.4) { xaVault(p, w.b, w.hx - w.nx * 0.9, w.hz - w.nz * 0.9); return; }   // un muro baixo: súbese dun chimpo
+  XA.st = 'wall'; XA.anchor = null; XA.wall = { b: w.b, nx: w.nx, nz: w.nz, px: w.hx, pz: w.hz };
+  XA.vx = XA.vz = 0; XA.vy = Math.max(0, Math.min(XA.vy, 4));
+  p.yaw = Math.atan2(-w.nx, -w.nz);
+  if (G.sfx && G.sfx.whoosh) G.sfx.whoosh();
+}
+function xaVault(p, b, x, z) {
+  p.x = x; p.z = z; p.y = b._top; XA.st = 'ground'; XA.wall = null; XA.vy = 0; XA.vx *= 0.3; XA.vz *= 0.3;
+}
 function xaFloor(x, z, y) {
   let f = groundH(x, z);
   if (inRiver(x, z)) f = Math.max(f, -1.05);       // a xacia vai pola superficie da auga
@@ -181,6 +212,14 @@ function xaciaFoot(dt) {
     XA.vx = Math.sin(p.yaw) * ns; XA.vz = Math.cos(p.yaw) * ns; XA.vy = 0;
     // premer: enganchar a corda á cornixa (se non hai ningunha a tiro, salto alto)
     if (press) { if (!xaAttach(p, true)) { XA.vy = XA_JUMP + (water ? 2 : 0); XA.st = 'air'; } if (water) xaSplash(p, 14); }
+  } else if (XA.st === 'wall') {
+    // trepar: adiante/atrás sobe e baixa, os lados móvense pola fachada; premer salta fóra da parede
+    const W = XA.wall, tx = -W.nz, tz = W.nx;
+    const rgt = (rx * tx + rz * tz) >= 0 ? 1 : -1, fast = IN.run || isTouch;
+    XA.vy = IN.my * (fast ? 7 : 4.5);
+    const lat = IN.mx * (fast ? 4.5 : 3) * rgt; XA.vx = tx * lat; XA.vz = tz * lat;
+    p.yaw = Math.atan2(-W.nx, -W.nz);
+    if (press) { XA.st = 'air'; XA.wall = null; XA.vx = W.nx * 7 + tx * lat; XA.vz = W.nz * 7 + tz * lat; XA.vy = 9.5; XA.wallCd = 0.35; }
   } else {
     // no aire: gravidade, un pouco de control e cordas
     XA.vy -= XA_G * dt;
@@ -211,7 +250,34 @@ function xaciaFoot(dt) {
     const s3 = Math.hypot(XA.vx, XA.vy, XA.vz); if (s3 > XA_MAX) { const k = XA_MAX / s3; XA.vx *= k; XA.vy *= k; XA.vz *= k; }
     nx = p.x + XA.vx * dt; ny = p.y + XA.vy * dt; nz = p.z + XA.vz * dt;
   }
-  // paredes: empurrar fóra dos edificios máis altos ca nós
+  XA.wallCd = Math.max(0, (XA.wallCd || 0) - dt);
+  if (XA.st === 'wall') {
+    const W = XA.wall;
+    // pegada á fachada; ao chegar arriba, sobe ao tellado; se a parede se acaba de lado, cae
+    const d = (nx - W.px) * W.nx + (nz - W.pz) * W.nz; nx += (XA_WALLD - d) * W.nx; nz += (XA_WALLD - d) * W.nz;
+    const bx = nx - W.nx * (XA_WALLD + 0.4), bz = nz - W.nz * (XA_WALLD + 0.4);
+    if (ny + 0.2 >= W.b._top) { xaVault(p, W.b, bx - W.nx * 0.5, bz - W.nz * 0.5); return xaPost(p, dt, water); }
+    if (!inPoly(bx, bz, W.b.poly)) {
+      // esquina: se hai outra fachada ao lado, xira con ela; se non, sóltase
+      const w2 = xaWallHit(nx, nz, bx - W.nx * 0.2, bz - W.nz * 0.2, ny) || xaWallHit(nx, nz, nx + XA.vx * 0.3 - W.nx, nz + XA.vz * 0.3 - W.nz, ny);
+      if (w2) { XA.wall = { b: w2.b, nx: w2.nx, nz: w2.nz, px: w2.hx, pz: w2.hz }; p.yaw = Math.atan2(-w2.nx, -w2.nz); }
+      else { XA.st = 'air'; XA.wall = null; XA.vy = Math.max(XA.vy, 0); }
+    }
+    if (XA.st === 'wall' && ny <= xaFloor(nx, nz, ny) && XA.vy <= 0) { XA.st = 'ground'; XA.wall = null; }
+    p.x = nx; p.z = nz; p.y = Math.max(ny, groundH(nx, nz));
+    return xaPost(p, dt, water);
+  }
+  // fachadas: no canto de atravesalas, agárrase e trepa (vale a calquera velocidade)
+  if (!XA.wallCd) {
+    const mdx = nx - p.x, mdz = nz - p.z, ml = Math.hypot(mdx, mdz), la = ml > 1e-4 ? XA_WALLD + 0.05 : 0;   // mirar un pouco por diante (o colisor para antes de tocar a beira)
+    const w = ml > 1e-4 && xaWallHit(p.x, p.z, nx + mdx / ml * la, nz + mdz / ml * la, Math.max(p.y, ny) + 0.3);
+    if (w) {
+      nx = w.hx + w.nx * XA_WALLD; nz = w.hz + w.nz * XA_WALLD; if (XA.st === 'ground') ny = p.y;
+      p.x = nx; p.z = nz; p.y = ny; xaEnterWall(p, w);
+      return xaPost(p, dt, water);
+    }
+  }
+  // outros obstáculos: empurrar fóra
   const q = p._q || (p._q = { x: 0, z: 0 }), o = p._o || (p._o = {}); q.x = nx; q.z = nz;
   if (collideCircle(q, 0.32, ny + 0.4, o)) {
     nx = q.x; nz = q.z;
@@ -230,9 +296,12 @@ function xaciaFoot(dt) {
     if (p.y > floor + 0.5) { XA.st = 'air'; XA.vy = 0; }       // saír por un bordo do tellado
     else p.y = lerp(p.y, floor, Math.min(1, dt * 20));
   }
+  xaPost(p, dt, water);
+}
+function xaPost(p, dt, water) {
   // pose e orientación
-  const hs = Math.hypot(XA.vx, XA.vz);
-  if (XA.st !== 'ground' && hs > 1) p.yaw += angDiff(p.yaw, Math.atan2(XA.vx, XA.vz)) * Math.min(1, dt * 8);
+  const hs = XA.st === 'wall' ? Math.abs(XA.vy) : Math.hypot(XA.vx, XA.vz);
+  if (XA.st !== 'ground' && XA.st !== 'wall' && hs > 1) p.yaw += angDiff(p.yaw, Math.atan2(XA.vx, XA.vz)) * Math.min(1, dt * 8);
   p.speed = hs;
   p.walk = lerp(p.walk, XA.st === 'ground' && hs > 0.2 ? 1 : XA.st === 'air' ? 0.4 : 0, dt * 8);
   p.run = lerp(p.run, hs > 3 ? 1 : 0, dt * 6); p.phase += dt * (XA.st === 'ground' ? hs * 2.4 : 6);
@@ -245,6 +314,7 @@ function xaSplash(p, n) { for (let i = 0; i < n; i++) world.smoke.emit(p.x + (Ma
 /* cámara: máis lonxe e con máis campo de visión canto máis rápido */
 function xaciaCamera(dt) {
   const sp = Math.hypot(XA.vx, XA.vy, XA.vz);
+  if (XA.st === 'wall' && XA.wall) { camYaw += angDiff(camYaw, Math.atan2(XA.wall.nx, XA.wall.nz)) * Math.min(1, dt * 2); camPitch = lerp(camPitch, 0.12, Math.min(1, dt * 2)); return { dist: camDist * 1.35, fov: 66, lift: 0.4 }; }
   if (XA.st !== 'ground' && sp > 4) { const want = Math.atan2(XA.vx, XA.vz) + Math.PI; camYaw += angDiff(camYaw, want) * Math.min(1, dt * 2.4); camPitch = lerp(camPitch, 0.34, Math.min(1, dt * 1.5)); }
   return { dist: camDist * 1.25 + Math.min(5, sp * 0.16), fov: 64 + Math.min(18, sp * 0.55), lift: XA.st === 'swing' ? 0.6 : 0 };
 }
@@ -258,7 +328,7 @@ function xaMissions() {
   return [
     { id: 'voo', name: 'Primeiro voo', time: 0, hour: 11,
       intro: [['A Xacia', 'Douscentos anos na poza da Ponte Vella e hoxe saio a mirar. A vila medrou... e o río, minguou.'], ['A Xacia', 'Imos ver se as cordas de auga aínda me aguantan. Ata a Torre da Homenaxe, de cornixa en cornixa.']],
-      tip: isTouch ? 'Preme AUGA para enganchar a corda nunha cornixa, mantelo para balancearte e solta para saír disparada. Outra pulsación, outra cornixa.' : 'Preme Espazo para enganchar a corda nunha cornixa, mantelo para balancearte e solta para saír disparada. Outra pulsación, outra cornixa.',
+      tip: isTouch ? 'Preme AUGA para enganchar a corda nunha cornixa, mantelo para balancearte e solta para saír disparada. Outra pulsación, outra cornixa. Contra unha fachada, trepas por ela (AUGA para saltar fóra).' : 'Preme Espazo para enganchar a corda nunha cornixa, mantelo para balancearte e solta para saír disparada. Outra pulsación, outra cornixa. Se chocas cunha fachada, trepas por ela (W sobe, S baixa, Espazo salta fóra).',
       rings: [[-100, 120], [-40, 210], [30, 262], [110, 170], [T.x, T.z, 'torre']],
       outro: [['A Xacia', 'Dende aquí vese todo: o Cabe, o mosteiro, as vías... e unha mancha escura augas arriba.']] },
     { id: 'lixo', name: 'Lixo no Cabe', time: 150, hour: 13, items: 6,

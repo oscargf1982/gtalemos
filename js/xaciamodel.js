@@ -98,6 +98,16 @@ function updateXaciaModel(dt) {
     xamRot('UpperArm_L', 0, up ? -0.5 : 0.6, 0, K * 0.5); xamRot('UpperArm_R', 0, up ? 0.5 : -0.6, 0, K * 0.5);
     xamRot('Forearm_L', -0.3, 0, 0, K); xamRot('Forearm_R', -0.3, 0, 0, K);
     xamRot('Spine', 0.15, 0, 0, K * 0.5); xamRot('Chest', 0, 0, 0, K); xamRot('Head', -0.15, 0, 0, K); xamRot('Hips', 0, 0, 0, K);
+  } else if (st === 'wall') {
+    // trepar: mans arriba alternándose contra a fachada, pernas flexionadas
+    XAM.ph += dt * Math.abs(XA.vy || 0) * 1.6 + dt * Math.hypot(XA.vx, XA.vz) * 1.2;
+    const s = S(XAM.ph), fx = S(p.yaw), fz = C(p.yaw), rx = -C(p.yaw), rz = S(p.yaw);
+    xamAim('UpperArm_L', fx * 0.35 + rx * 0.45, 0.75 + s * 0.35, fz * 0.35 + rz * 0.45, K);
+    xamAim('UpperArm_R', fx * 0.35 - rx * 0.45, 0.75 - s * 0.35, fz * 0.35 - rz * 0.45, K);
+    xamRot('Forearm_L', -0.6 + s * 0.4, 0, 0, K); xamRot('Forearm_R', -0.6 - s * 0.4, 0, 0, K);
+    xamRot('Thigh_L', -0.9 - s * 0.45, 0, 0.15, K); xamRot('Thigh_R', -0.9 + s * 0.45, 0, -0.15, K);
+    xamRot('Shin_L', 1.3 + s * 0.3, 0, 0, K); xamRot('Shin_R', 1.3 - s * 0.3, 0, 0, K);
+    xamRot('Spine', 0.1, 0, 0, K); xamRot('Chest', 0, 0, s * 0.08, K); xamRot('Head', -0.35, 0, 0, K); xamRot('Hips', 0, 0, -s * 0.06, K);
   } else if (st === 'swing') {
     // brazo dereito estirado cara ao enganche; o esquerdo aberto; pernas xuntas que se deixan arrastrar
     const A = XA.anchor;

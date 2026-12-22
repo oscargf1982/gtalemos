@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "GTA Lemos 27400",
+  "short_name": "Lemos 27400",
+  "description": "Videoxogo de mundo aberto en Monforte de Lemos co seu plano real.",
+  "lang": "gl",
+  "start_url": "./index.html?app=1",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#15191d",
+  "theme_color": "#15191d",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    { "src": "img/app/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "img/app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "img/app/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
