@@ -153,6 +153,7 @@ function endIntro() {
   G.cine = null; $('hud').classList.remove('cine'); $('skipIntro').hidden = true; $('fade').classList.remove('on');
   if (G.story) { storyAfterIntro(); return; }
   if (G.martin) { martinAfterIntro(); return; }
+  if (G.xacia) { xaciaAfterIntro(); return; }
   setTimeout(() => toast('Benvido a Monforte! Iván Nogal, o de Renfe que está aí ao lado, pode axudarche. Pancho Camisolas espérate na Praza da Compañía (marcada no GPS).', 6), 400);
   setTimeout(() => toast(isTouch ? 'O teu S-124 granate está aparcada aí diante, na Praza da Estación (⇅ para subir)' : 'O teu S-124 granate está aparcada aí diante, na Praza da Estación (F para subir)', 5), 6200);
   setTimeout(() => { if (G._worksIntro) toast(G._worksIntro, 5); }, 11800);

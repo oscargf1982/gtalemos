@@ -307,7 +307,7 @@ function setupInput() {
   hold('tbHorn', () => { if (G.player.car) G.sfx.horn(G.player.car, 1); }); hold('tbCam', () => cycleCam()); hold('tbMap', () => toggleMap()); hold('tbPause', () => togglePause()); hold('tbAct', () => { if (G.player.car && G.player.car.type === 'taxi') taxiShift(); else interact(); });
   // botóns do menú
   $('btnPlay').onclick = startGame;
-  initModes(); if (typeof initMartinMenu === 'function') initMartinMenu();
+  initModes(); if (typeof initMartinMenu === 'function') initMartinMenu(); if (typeof initXaciaMenu === 'function') initXaciaMenu();
   $('skipIntro').onclick = e => { e.stopPropagation(); if (G.cine && G.cine.dinner) skipCena(); else if (G.cine && G.cine.phone) endTrainPhone(); else if (G.cine && !G.cine.intro) skipTravel(); else skipIntro(); };
   $('dialog').addEventListener('click', () => dialogAdvance()); $('btnResume').onclick = () => togglePause(false);
   $('optQuality').onchange = e => { try { localStorage.setItem('lemosQ', e.target.value); } catch (er) { } $('qNote').hidden = false; };
@@ -363,6 +363,7 @@ function readInput() {
    ========================================================== */
 let jumpV = 0, airborne = false;
 function updatePlayerFoot(dt) {
+  if (G.xacia && typeof xaciaFoot === 'function') { xaciaFoot(dt); return; }
   const p = G.player.ped;
   const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw); // dirección cara a onde mira a cámara
   let mx = IN.mx, my = IN.my; const mag = Math.min(1, Math.hypot(mx, my));
@@ -532,6 +533,7 @@ function updateCamera(dt) {
     }
   } else {
     const p = pl.ped; tx = p.x; ty = p.y + 1.55; tz = p.z; dist = camMode === 1 ? camDist * 1.8 : camDist;
+    if (G.xacia && typeof xaciaCamera === 'function') { const xc = xaciaCamera(dt); dist = camMode === 1 ? xc.dist * 1.5 : xc.dist; fov = xc.fov; ty += xc.lift; }
     if (camIdle > 3 && p.speed > 1.5) { camYaw += angDiff(camYaw, p.yaw + Math.PI) * Math.min(1, dt * 0.8); }
   }
   const cp = Math.cos(camPitch), px = tx + Math.sin(camYaw) * cp * dist, pz = tz + Math.cos(camYaw) * cp * dist;
@@ -1027,7 +1029,7 @@ function startGame() {
 function togglePause(force) {
   if (!G.started) return;
   G.paused = force !== undefined ? force : !G.paused;
-  $('menu').hidden = !G.paused; $('btnPlay').hidden = true; $('btnStory').hidden = true; $('storyPwd').hidden = true; if ($('btnMartin')) { $('btnMartin').hidden = true; $('martinBox').hidden = true; } $('btnResume').hidden = false; $('btnReset').hidden = !G.player.car;
+  $('menu').hidden = !G.paused; $('btnPlay').hidden = true; $('btnStory').hidden = true; $('storyPwd').hidden = true; if ($('btnMartin')) { $('btnMartin').hidden = true; $('martinBox').hidden = true; } $('btnResume').hidden = false; $('btnReset').hidden = !G.player.car; if ($('btnXacia')) $('btnXacia').hidden = true;
   if (G.paused && document.exitPointerLock) document.exitPointerLock();
   updateMenuStats();
 }
@@ -1048,7 +1050,7 @@ function loop(now) {
     simulate(dt, false);
     updateCamera(dt);
     const f = G.player.car || G.player.ped; updateSky(dt, { x: f.x, y: f.y || 0, z: f.z });
-    updateMission(dt); updateStory(dt); updateBottles(dt); updateWanted(dt); updateRoute(dt); if (typeof updateGuide === 'function') updateGuide(dt); updateHUD(dt);
+    updateMission(dt); updateStory(dt); updateBottles(dt); updateWanted(dt); updateRoute(dt); if (typeof updateGuide === 'function') updateGuide(dt); if (G.xacia && typeof updateXaciaMission === 'function') updateXaciaMission(dt); updateHUD(dt);
     drawMinimap();
   }
   G.sfx.update(dt);

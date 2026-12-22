@@ -1,0 +1,327 @@
+'use strict';
+/* ==========================================================
+   GTA LEMOS 27400 · «A Xacia do Cabe»
+   Unha xacia (ser de auga doce do folclore da Ribeira Sacra) sae
+   da poza da Ponte Vella para defender o río Cabe. Móvese pola
+   vila balanceándose con cordas de auga enganchadas ás cornixas.
+   Control dunha soa tecla (Espazo / botón AUGA):
+     · premer = enganchar a corda de auga na cornixa máis axeitada
+     · manter = balancearse
+     · soltar = soltar a corda e saír disparada
+     · volver premer = enganchar outra cornixa
+   (se non hai ningunha cornixa a tiro, premer fai un salto alto)
+   ========================================================== */
+const XA = {
+  st: 'ground', vx: 0, vy: 0, vz: 0, anchor: null, L: 0, held: 0, prevJump: false,
+  grid: null, rope: null, hud: null, ringMesh: null, mission: null, t: 0,
+};
+const XA_G = 15.5;              // gravidade un chisco máis forte ca a real: balanceo con máis ritmo
+const XA_RUN = 9.5, XA_JUMP = 8.2, XA_MAX = 34;
+
+/* ---------- grella de edificios para tellados e cornixas ---------- */
+function xaGrid() {
+  if (XA.grid) return XA.grid;
+  const cell = 32, g = new Map();
+  for (const b of G.buildingsList || []) {
+    if (!b.poly || b.poly.length < 3 || !(b.H > 2)) continue;
+    const bb = polyBox(b.poly); b._bb = bb; b._top = (b.y0 || 0) + b.H;
+    for (let i = Math.floor(bb.x0 / cell); i <= Math.floor(bb.x1 / cell); i++)
+      for (let j = Math.floor(bb.z0 / cell); j <= Math.floor(bb.z1 / cell); j++) { const k = i + ',' + j; if (!g.has(k)) g.set(k, []); g.get(k).push(b); }
+  }
+  XA.grid = { cell, g }; return XA.grid;
+}
+function xaNear(x, z, r) {
+  const { cell, g } = xaGrid(), out = new Set();
+  for (let i = Math.floor((x - r) / cell); i <= Math.floor((x + r) / cell); i++)
+    for (let j = Math.floor((z - r) / cell); j <= Math.floor((z + r) / cell); j++) { const l = g.get(i + ',' + j); if (l) for (const b of l) out.add(b); }
+  return out;
+}
+/* chan baixo os pés: rúa ou tellado (se xa estamos por riba del) */
+function xaFloor(x, z, y) {
+  let f = groundH(x, z);
+  if (inRiver(x, z)) f = Math.max(f, -1.05);       // a xacia vai pola superficie da auga
+  for (const b of xaNear(x, z, 1)) {
+    const bb = b._bb; if (x < bb.x0 || x > bb.x1 || z < bb.z0 || z > bb.z1) continue;
+    if (b._top > f && y >= b._top - 0.9 && inPoly(x, z, b.poly)) f = b._top;
+  }
+  return f;
+}
+/* mellor punto de enganche: unha cornixa por riba e por diante */
+function xaAnchor(p) {
+  const sp = Math.hypot(XA.vx, XA.vz);
+  // dirección desexada: a da velocidade se imos rápido; se non, cara a onde mira a cámara
+  let dx = sp > 3 ? XA.vx / sp : -Math.sin(camYaw), dz = sp > 3 ? XA.vz / sp : -Math.cos(camYaw);
+  if (Math.hypot(IN.mx, IN.my) > 0.2) { const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw), wx = fx * IN.my - fz * IN.mx, wz = fz * IN.my + fx * IN.mx, l = Math.hypot(wx, wz) || 1; dx = dx * 0.4 + wx / l * 0.6; dz = dz * 0.4 + wz / l * 0.6; const l2 = Math.hypot(dx, dz) || 1; dx /= l2; dz /= l2; }
+  let best = null, bs = -1e9;
+  for (const b of xaNear(p.x + dx * 18, p.z + dz * 18, 30)) {
+    const top = b._top, P = b.poly;
+    if (top < p.y + 3.5) continue;                         // ten que quedar por riba
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], c = P[(i + 1) % P.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]), n = Math.max(1, Math.round(L / 5));
+      for (let k = 0; k <= n; k++) {
+        const t = k / n, x = a[0] + (c[0] - a[0]) * t, z = a[1] + (c[1] - a[1]) * t;
+        const ox = x - p.x, oz = z - p.z, h = Math.hypot(ox, oz); if (h < 6 || h > 34) continue;
+        const ahead = (ox * dx + oz * dz) / h; if (ahead < 0.25) continue;
+        const up = top - p.y, side = Math.abs(ox * dz - oz * dx);
+        // ideal: uns 16 m por diante, de lado (como un balanceo de verdade) e ben alto
+        const s = ahead * 2 - Math.abs(h - 16) * 0.12 + Math.min(up, 22) * 0.12 - Math.max(0, 3 - side) * 0.15 + Math.min(side, 8) * 0.04;
+        if (s > bs) { bs = s; best = { x, y: top + 0.2, z }; }
+      }
+    }
+  }
+  return best;
+}
+
+function xaAttach(p, fromGround) {
+  const a = xaAnchor(p); if (!a) return false;
+  XA.anchor = a; XA.L = Math.hypot(a.x - p.x, a.y - (p.y + 1.7), a.z - p.z) * (fromGround ? 0.8 : 0.92); XA.st = 'swing';
+  if (fromGround) { XA.vy = 6.5; const sp = Math.hypot(XA.vx, XA.vz); if (sp < 4) { const dx = a.x - p.x, dz = a.z - p.z, l = Math.hypot(dx, dz) || 1; XA.vx += dx / l * 5; XA.vz += dz / l * 5; } }
+  if (G.sfx && G.sfx.whoosh) G.sfx.whoosh();
+  return true;
+}
+/* ---------- corda de auga ---------- */
+function xaRope() {
+  if (XA.rope) return XA.rope;
+  const g = new THREE.CylinderGeometry(0.045, 0.045, 1, 6, 1, true); g.translate(0, 0.5, 0); g.rotateX(Math.PI / 2);
+  const m = new THREE.MeshBasicMaterial({ color: 0x7fe3ff, transparent: true, opacity: 0.85, depthWrite: false });
+  XA.rope = new THREE.Mesh(g, m); XA.rope.visible = false; XA.rope.frustumCulled = false; G.scene.add(XA.rope); return XA.rope;
+}
+const _xa1 = new THREE.Vector3(), _xa2 = new THREE.Vector3();
+function xaDrawRope(p) {
+  const r = xaRope();
+  if (XA.st !== 'swing' || !XA.anchor) { r.visible = false; return; }
+  const hx = p.x + Math.cos(p.yaw) * 0.25, hz = p.z - Math.sin(p.yaw) * 0.25;
+  _xa1.set(hx, p.y + 1.75, hz); _xa2.set(XA.anchor.x, XA.anchor.y, XA.anchor.z);
+  const L = _xa1.distanceTo(_xa2); r.position.copy(_xa1); r.lookAt(_xa2); r.scale.set(1 + Math.sin(XA.t * 30) * 0.25, 1, L); r.visible = true;
+  r.material.opacity = 0.7 + Math.sin(XA.t * 18) * 0.15;
+  if (Math.random() < 0.35) { const k = Math.random(); world.smoke.emit(_xa1.x + (_xa2.x - _xa1.x) * k, _xa1.y + (_xa2.y - _xa1.y) * k, _xa1.z + (_xa2.z - _xa1.z) * k, 0, -1.5, 0, 0.18, 0.5, 0x9be8ff, 0.5); }
+}
+
+/* ---------- movemento (substitúe a updatePlayerFoot no modo Xacia) ---------- */
+function xaciaFoot(dt) {
+  const p = G.player.ped; XA.t += dt;
+  const press = IN.jump && !XA.prevJump, release = !IN.jump && XA.prevJump; XA.prevJump = IN.jump;
+  const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw), rx = -fz, rz = fx;
+  const mag = Math.min(1, Math.hypot(IN.mx, IN.my));
+  const wx = fx * IN.my + rx * IN.mx, wz = fz * IN.my + rz * IN.mx, wl = Math.hypot(wx, wz) || 1;
+  const water = inRiver(p.x, p.z);
+  let floor = xaFloor(p.x, p.z, p.y);
+
+  if (XA.st === 'ground') {
+    // camiñar / correr (moi áxil) e salto alto
+    const sp = (water ? 8 : IN.run || isTouch ? XA_RUN : 4.2) * mag;
+    if (mag > 0.05) { const want = Math.atan2(wx / wl, wz / wl); p.yaw += angDiff(p.yaw, want) * Math.min(1, dt * 14); }
+    const tv = mag > 0.05 ? sp : 0; const cur = Math.hypot(XA.vx, XA.vz);
+    const ns = lerp(cur, tv, Math.min(1, dt * (tv > cur ? 6 : 9)));
+    XA.vx = Math.sin(p.yaw) * ns; XA.vz = Math.cos(p.yaw) * ns; XA.vy = 0;
+    // premer: enganchar a corda á cornixa (se non hai ningunha a tiro, salto alto)
+    if (press) { if (!xaAttach(p, true)) { XA.vy = XA_JUMP + (water ? 2 : 0); XA.st = 'air'; } if (water) xaSplash(p, 14); }
+  } else {
+    // no aire: gravidade, un pouco de control e cordas
+    XA.vy -= XA_G * dt;
+    if (mag > 0.05) { XA.vx += wx / wl * 5.5 * mag * dt; XA.vz += wz / wl * 5.5 * mag * dt; }
+    // cada pulsación no aire engancha outra cornixa
+    if (XA.st === 'air' && press) xaAttach(p, false);
+    if (XA.st === 'swing') {
+      // empuxe do balanceo cara a onde imos e un chisco de recollida da corda
+      const sp = Math.hypot(XA.vx, XA.vz) || 1;
+      XA.vx += XA.vx / sp * 4 * dt; XA.vz += XA.vz / sp * 4 * dt;
+      if (mag > 0.05) { XA.vx += wx / wl * 6 * dt; XA.vz += wz / wl * 6 * dt; }
+      XA.L = Math.max(5, XA.L - 1.2 * dt);
+      // soltar a tecla: soltar a corda e saír disparada
+      if (!IN.jump) { XA.st = 'air'; XA.anchor = null; XA.vy = Math.max(XA.vy, 0) + 5; XA.vx *= 1.12; XA.vz *= 1.12; }
+    }
+  }
+  // integrar
+  const s3 = Math.hypot(XA.vx, XA.vy, XA.vz); if (s3 > XA_MAX) { const k = XA_MAX / s3; XA.vx *= k; XA.vy *= k; XA.vz *= k; }
+  let nx = p.x + XA.vx * dt, ny = p.y + XA.vy * dt, nz = p.z + XA.vz * dt;
+  // restrición da corda (péndulo)
+  if (XA.st === 'swing' && XA.anchor) {
+    const A = XA.anchor, ex = nx - A.x, ey = ny + 1.7 - A.y, ez = nz - A.z, d = Math.hypot(ex, ey, ez);
+    if (d > XA.L) {
+      const ux = ex / d, uy = ey / d, uz = ez / d; nx = A.x + ux * XA.L; ny = A.y + uy * XA.L - 1.7; nz = A.z + uz * XA.L;
+      const vr = XA.vx * ux + XA.vy * uy + XA.vz * uz; if (vr > 0) { XA.vx -= vr * ux; XA.vy -= vr * uy; XA.vz -= vr * uz; }
+    }
+    // pasar por riba do punto de enganche: soltar soa
+    if (ny + 1.7 > A.y - 0.5) { XA.st = 'air'; XA.anchor = null; }
+  }
+  // paredes: empurrar fóra dos edificios máis altos ca nós
+  const q = p._q || (p._q = { x: 0, z: 0 }), o = p._o || (p._o = {}); q.x = nx; q.z = nz;
+  if (collideCircle(q, 0.32, ny + 0.4, o)) {
+    nx = q.x; nz = q.z;
+    if (o.x || o.z) { const l = Math.hypot(o.x, o.z) || 1, ux = o.x / l, uz = o.z / l, vn = XA.vx * ux + XA.vz * uz; if (vn < 0) { XA.vx -= vn * ux; XA.vz -= vn * uz; } }
+    if (XA.st === 'swing') { XA.vy = Math.max(XA.vy, 1.5); }   // rozar a parede: subir un chisco
+  }
+  p.x = nx; p.z = nz; p.y = ny;
+  // aterrar
+  floor = xaFloor(p.x, p.z, p.y + 0.6);
+  if (XA.st !== 'ground' && p.y <= floor && XA.vy <= 0) {
+    p.y = floor; const hit = -XA.vy; XA.vy = 0; XA.st = 'ground'; XA.anchor = null;
+    XA.vx *= 0.75; XA.vz *= 0.75; if (hit > 9 && G.shake !== undefined) G.shake = Math.min(1, hit / 30);
+    if (inRiver(p.x, p.z)) xaSplash(p, 20);
+  } else if (XA.st === 'ground') {
+    if (p.y > floor + 0.5) { XA.st = 'air'; XA.vy = 0; }       // saír por un bordo do tellado
+    else p.y = lerp(p.y, floor, Math.min(1, dt * 20));
+  }
+  // pose e orientación
+  const hs = Math.hypot(XA.vx, XA.vz);
+  if (XA.st !== 'ground' && hs > 1) p.yaw += angDiff(p.yaw, Math.atan2(XA.vx, XA.vz)) * Math.min(1, dt * 8);
+  p.speed = hs;
+  p.walk = lerp(p.walk, XA.st === 'ground' && hs > 0.2 ? 1 : XA.st === 'air' ? 0.4 : 0, dt * 8);
+  p.run = lerp(p.run, hs > 3 ? 1 : 0, dt * 6); p.phase += dt * (XA.st === 'ground' ? hs * 2.4 : 6);
+  p.armUp = lerp(p.armUp || 0, XA.st === 'swing' ? 1 : 0, Math.min(1, dt * 14));
+  xaDrawRope(p);
+  if (water && XA.st === 'ground' && hs > 2 && Math.random() < 0.4) world.smoke.emit(p.x, -0.9, p.z, 0, 1, 0, 0.5, 0.6, 0xbfefff, 0.5);
+}
+function xaSplash(p, n) { for (let i = 0; i < n; i++) world.smoke.emit(p.x + (Math.random() - 0.5), -0.8, p.z + (Math.random() - 0.5), (Math.random() - 0.5) * 4, 3 + Math.random() * 3, (Math.random() - 0.5) * 4, 0.35, 0.9, 0xcff4ff, 0.7); }
+
+/* cámara: máis lonxe e con máis campo de visión canto máis rápido */
+function xaciaCamera(dt) {
+  const sp = Math.hypot(XA.vx, XA.vy, XA.vz);
+  if (XA.st !== 'ground' && sp > 4) { const want = Math.atan2(XA.vx, XA.vz) + Math.PI; camYaw += angDiff(camYaw, want) * Math.min(1, dt * 2.4); camPitch = lerp(camPitch, 0.34, Math.min(1, dt * 1.5)); }
+  return { dist: camDist * 1.25 + Math.min(5, sp * 0.16), fov: 64 + Math.min(18, sp * 0.55), lift: XA.st === 'swing' ? 0.6 : 0 };
+}
+
+/* ==========================================================
+   HISTORIA E MISIÓNS
+   ========================================================== */
+const XA_START = { x: -128, z: 168 };      // beira do Cabe xunto á Ponte Vella
+function xaMissions() {
+  const T = G.torre || { x: 205, z: 66 };
+  return [
+    { id: 'voo', name: 'Primeiro voo', time: 0, hour: 11,
+      intro: [['A Xacia', 'Douscentos anos na poza da Ponte Vella e hoxe saio a mirar. A vila medrou... e o río, minguou.'], ['A Xacia', 'Imos ver se as cordas de auga aínda me aguantan. Ata a Torre da Homenaxe, de cornixa en cornixa.']],
+      tip: isTouch ? 'Preme AUGA para enganchar a corda nunha cornixa, mantelo para balancearte e solta para saír disparada. Outra pulsación, outra cornixa.' : 'Preme Espazo para enganchar a corda nunha cornixa, mantelo para balancearte e solta para saír disparada. Outra pulsación, outra cornixa.',
+      rings: [[-100, 120], [-40, 210], [30, 262], [110, 170], [T.x, T.z, 'torre']],
+      outro: [['A Xacia', 'Dende aquí vese todo: o Cabe, o mosteiro, as vías... e unha mancha escura augas arriba.']] },
+    { id: 'lixo', name: 'Lixo no Cabe', time: 150, hour: 13, items: 6,
+      intro: [['A Xacia', 'Bolsas, latas, unha cadeira de praia! Alguén confunde o meu río cun colector.'], ['A Xacia', 'Recolle o lixo que flota antes de que a corrente o leve ao Miño.']],
+      tip: 'Achégate a cada bolsa que flota (salta á auga: alí es moi rápida).',
+      outro: [['A Xacia', 'Seis menos. Pero isto non o tiraron os veciños: o lixo baixa todo do mesmo sitio.']] },
+    { id: 'tellados', name: 'A carreira dos tellados', time: 80, hour: 18,
+      intro: [['A Xacia', 'Na Rúa do Cardeal díxolle un rapaz a outro que unha «sirena» anda polos tellados. Que aprendan como corre unha xacia.'], ['A Xacia', 'Aros por riba do Cardeal ata a Praza de España, sen tocar o chan se podes.']],
+      rings: [[-224, 580], [-200, 537], [-147, 442], [-92, 357], [-23, 281], [38, 266]],
+      outro: [['A Xacia', 'Ninguén me viu. Ou case ninguén: un señor da Fraternal xura que viu pasar unha troita xigante.']] },
+    { id: 'verteduro', name: 'O verteduro', time: 0, hour: 22.5,
+      intro: [['A Xacia', 'De noite cheira a gasóleo. A mancha sobe río arriba, cara ao Club Fluvial.'], ['A Xacia', 'Segue o rastro escuro na auga e atopa de onde sae.']],
+      rings: [[30, -150], [150, -200], [230, -330], [270, -440]], valve: [296, -505],
+      outro: [['A Xacia', 'Unha tubaxe vella, aberta de noite para aforrar unha depuradora. Pechada queda.'], ['A Xacia', 'Mañá o Cabe baixará claro. E se volven, xa saben onde vivo: debaixo da ponte, como sempre.']] },
+  ];
+}
+function xaRingY(x, z, tag) {
+  if (tag === 'torre' && G.torre) return G.torre.top + 3;
+  let top = groundH(x, z) + 6;
+  for (const b of xaNear(x, z, 14)) { const c = polyCentroid(b.poly); if (Math.hypot(c[0] - x, c[1] - z) < 18) top = Math.max(top, b._top + 3); }
+  return top;
+}
+function xaRingMesh() {
+  if (XA.ringMesh) return XA.ringMesh;
+  const m = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.32, 10, 36), new THREE.MeshBasicMaterial({ color: 0x5fe0ff, transparent: true, opacity: 0.85 }));
+  m.frustumCulled = false; G.scene.add(m); XA.ringMesh = m; return m;
+}
+function xaHud(txt) {
+  let h = XA.hud;
+  if (!h) { h = XA.hud = document.createElement('div'); h.id = 'xaHud'; h.style.cssText = 'position:fixed;left:50%;top:max(14px,env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:6;background:#0b1e24e6;color:#dff8ff;border:1px solid #5fe0ff66;border-radius:8px;padding:6px 14px;font:700 15px Barlow,sans-serif;pointer-events:none;white-space:nowrap'; document.body.appendChild(h); }
+  h.hidden = !txt; if (txt) h.textContent = txt;
+}
+function xaSay(lines, then) {
+  openDialog(lines.map(([w, t]) => ({ who: w, text: t })).concat(then ? [() => then()] : []));
+}
+function xaStartMission(i) {
+  const L = xaMissions(), M = L[i];
+  if (!M) { xaEnd(); return; }
+  save.xacia.step = i; persist();
+  G.hour = M.hour; envTimer = 0; lastEnvHour = -99;
+  XA.mission = { i, def: M, ring: 0, t: 0, got: 0, items: [], done: false, started: false };
+  bigMsg(`CAPÍTULO ${i + 1}`, M.name);
+  setTimeout(() => xaSay(M.intro, () => { XA.mission.started = true; if (M.tip) toast(M.tip, 6); if (M.items) xaSpawnItems(M.items); }), 1400);
+}
+function xaSpawnItems(n) {
+  // bolsas e latas flotando no tramo do Malecón
+  const pts = RIVER.filter(([x, z]) => z > -160 && z < 200 && x > -160 && x < 200);
+  const mat = new THREE.MeshStandardMaterial({ color: 0xe8e2d0, roughness: 0.7 });
+  for (let k = 0; k < n; k++) {
+    const [x, z] = pts[Math.floor((k + 0.5) / n * pts.length)] || [0, 0];
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), mat); m.scale.set(1.3, 0.6, 1); m.position.set(x + (k % 2 ? 2 : -2), -0.95, z);
+    G.scene.add(m); XA.mission.items.push(m);
+  }
+}
+function xaFinishMission() {
+  const X = XA.mission; if (!X || X.done) return; X.done = true;
+  for (const m of X.items) G.scene.remove(m);
+  if (XA.ringMesh) XA.ringMesh.visible = false; G.curTarget = null; xaHud(null);
+  if (G.sfx && G.sfx.cash) G.sfx.cash();
+  bigMsg('CAPÍTULO SUPERADO', X.def.name);
+  setTimeout(() => xaSay(X.def.outro, () => { XA.mission = null; save.xacia.step = X.i + 1; persist(); setTimeout(() => xaStartMission(X.i + 1), 1500); }), 1600);
+}
+function xaFail(why) {
+  const X = XA.mission; if (!X) return;
+  for (const m of X.items) G.scene.remove(m);
+  toast(why + ' Volve tentalo.', 4); XA.mission = null; xaHud(null);
+  setTimeout(() => xaStartMission(X.i), 2500);
+}
+function xaEnd() {
+  save.xacia.step = 99; persist(); xaHud(null);
+  bigMsg('A XACIA DO CABE', 'Fin · o río segue a correr');
+  setTimeout(() => toast('Podes seguir balanceándote por Monforte canto queiras.', 6), 3500);
+}
+function updateXaciaMission(dt) {
+  const X = XA.mission; if (!X || !X.started || X.done || G.dialog) { if (XA.ringMesh && (!X || X.done)) XA.ringMesh.visible = false; return; }
+  const M = X.def, p = G.player.ped; X.t += dt;
+  if (M.time && X.t > M.time) { xaFail('Acabouse o tempo.'); return; }
+  const left = M.time ? ` · ${Math.max(0, Math.ceil(M.time - X.t))} s` : '';
+  if (M.rings && X.ring < M.rings.length) {
+    const [rx, rz, tag] = M.rings[X.ring], ry = xaRingY(rx, rz, tag), ring = xaRingMesh();
+    ring.visible = true; ring.position.set(rx, ry, rz); ring.rotation.y = XA.t * 1.2; ring.material.opacity = 0.65 + Math.sin(XA.t * 5) * 0.2;
+    G.curTarget = { x: rx, z: rz };
+    xaHud(`${M.name} · aro ${X.ring + 1}/${M.rings.length}${left}`);
+    if (Math.hypot(p.x - rx, p.y + 1 - ry, p.z - rz) < 4.6 || (tag === 'torre' && Math.hypot(p.x - rx, p.z - rz) < 8 && p.y > ry - 6)) {
+      X.ring++; if (G.sfx && G.sfx.ding) G.sfx.ding(); xaSplash({ x: rx, z: rz }, 0);
+      for (let i = 0; i < 18; i++) world.smoke.emit(rx, ry, rz, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, 0.3, 0.8, 0x9be8ff, 0.8);
+    }
+    return;
+  }
+  if (M.items) {
+    const left2 = X.items.filter(m => m.parent);
+    for (const m of left2) { m.position.y = -0.95 + Math.sin(XA.t * 2 + m.position.x) * 0.08; if (Math.hypot(p.x - m.position.x, p.z - m.position.z) < 2.2 && p.y < 1.5) { G.scene.remove(m); X.got++; if (G.sfx && G.sfx.ding) G.sfx.ding(); } }
+    const rest = X.items.filter(m => m.parent);
+    if (rest.length) { const n = rest.reduce((a, m) => Math.hypot(m.position.x - p.x, m.position.z - p.z) < Math.hypot(a.position.x - p.x, a.position.z - p.z) ? m : a); G.curTarget = { x: n.position.x, z: n.position.z }; xaHud(`${M.name} · ${X.got}/${M.items}${left}`); return; }
+  }
+  if (M.valve && !X.valveDone) {
+    const [vx, vz] = M.valve; G.curTarget = { x: vx, z: vz }; xaHud(`${M.name} · pecha a válvula`);
+    if (!X.valveMesh) { const g = new THREE.Group(), pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 4, 12), new THREE.MeshStandardMaterial({ color: 0x5a5048, roughness: 0.8 })); pipe.rotation.z = Math.PI / 2; g.add(pipe); const w = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.08, 6, 16), new THREE.MeshStandardMaterial({ color: 0xc0392b })); w.position.set(0, 0.9, 0); w.rotation.x = Math.PI / 2; g.add(w); g.position.set(vx, groundH(vx, vz) + 0.5, vz); G.scene.add(g); X.items.push(g); X.valveMesh = g; }
+    if (Math.random() < 0.5) world.smoke.emit(vx + 2, groundH(vx, vz) + 0.3, vz, 0.5, 0.2, 0, 0.6, 2.5, 0x111111, 0.6);
+    if (Math.hypot(p.x - vx, p.z - vz) < 3) { X.valveDone = true; xaFinishMission(); }
+    return;
+  }
+  xaFinishMission();
+}
+
+/* ---------- menú e arranque ---------- */
+function initXaciaMenu() {
+  if ($('btnXacia')) return;
+  const after = $('martinBox') || $('btnMartin') || $('btnPlay'); if (!after) return;
+  const b = document.createElement('button'); b.className = 'btn'; b.id = 'btnXacia'; b.innerHTML = 'A Xacia do Cabe<br><small>balancéate pola vila</small>'; b.style.lineHeight = '0.95';
+  after.after(b);
+  b.onclick = () => startXacia(!(save.xacia && save.xacia.step > 0 && save.xacia.step < 99) ? true : false);
+}
+function startXacia(fresh) {
+  if (!save.xacia || fresh) save.xacia = { step: 0 };
+  G.xacia = true;
+  ['btnMartin', 'martinBox', 'btnStory', 'storyPwd', 'btnXacia'].forEach(id => { if ($(id)) $(id).hidden = true; });
+  // aspecto: pel clara con reflexos de auga, cabelo longo verde escuro, escamas turquesa
+  const p = G.player.ped; Object.assign(p.col, { skin: '#cfe6df', hair: '#1d5a4c', shirt: '#2a9a96', pants: '#1c5f74', shoe: '#0f3a40', sleeve: false }); p.female = true; world.crowd.paint(p);
+  if (typeof PORTRAITS !== 'undefined' && typeof pixelFace === 'function') PORTRAITS['A Xacia'] = pixelFace({ skin: '#cfe6df', skinD: '#9cc7bb', hair: '#1d5a4c', shirt: '#2a9a96', collar: '#7fe3ff', smile: true, bg: '#0b2a33', bg2: '#2f8aa0' });
+  G.startPos = { x: XA_START.x, z: XA_START.z, yaw: Math.PI };
+  startGame();
+  skipIntro();
+  const lab = document.querySelector('#tbHand span'); if (lab) lab.innerHTML = '<b>≈</b>auga';
+}
+function xaciaAfterIntro() {
+  const p = G.player.ped; XA.st = 'ground'; XA.vx = XA.vy = XA.vz = 0;
+  p.x = XA_START.x; p.z = XA_START.z; p.y = xaFloor(p.x, p.z, 0);
+  const i = save.xacia.step || 0;
+  if (i >= 99) { toast('A Xacia do Cabe · modo libre de balanceo', 4); return; }
+  if (i === 0) bigMsg('A XACIA DO CABE', 'Unha lenda da Ribeira Sacra, en Monforte');
+  setTimeout(() => xaStartMission(i), i === 0 ? 2600 : 600);
+}

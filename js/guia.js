@@ -54,7 +54,7 @@ function updateGuide(dt) {
   guiaInit(); if (!GUIA.mesh) return;
   GUIA.t += dt;
   const me = G.player.car || G.player.ped, T = guideTarget(), mesh = GUIA.mesh;
-  const show = !!(T && G.route && G.route.length && G.started && !G.cine && !G.interior && !(G.martin && G.martin.taller));
+  const show = !!(T && G.route && G.route.length && G.started && !G.cine && !G.interior && !G.xacia && !(G.martin && G.martin.inTaller));
   if (!show) { mesh.count = 0; GUIA.poly = null; navCard(null); return; }
   const P = guiaPolyline(me, T); GUIA.poly = P;
   if (!P) { mesh.count = 0; navCard(null); return; }

@@ -16,7 +16,7 @@ let AVL = AVL_AVE, AVC = AVC_AVE;
 const AVS = { on: true, mesh: null, shadow: null, fr: -1, flip: false, char: null };
 try { AVS.on = (localStorage.getItem('lemosAvelino') || 'pixel') === 'pixel'; } catch (e) { }
 function aveSet(v) { AVS.on = v === 'pixel'; try { localStorage.setItem('lemosAvelino', v); } catch (e) { } }
-function aveActive() { return (AVS.on || G.martin) && G.started && G.player && !G.player.car && G.player.ped; }
+function aveActive() { return (AVS.on || G.martin) && !G.xacia && G.started && G.player && !G.player.car && G.player.ped; }
 function aveFrame(f, flip) {
   if (AVS.fr === f && AVS.flip === flip) return; AVS.fr = f; AVS.flip = flip;
   const t = AVS.mesh.material.map, c = f % AVC.cols, r = Math.floor(f / AVC.cols);
