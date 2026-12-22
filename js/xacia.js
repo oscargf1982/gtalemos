@@ -20,10 +20,26 @@ const XA_G = 15.5;              // gravidade un chisco máis forte ca a real: ba
 const XA_RUN = 9.5, XA_JUMP = 8.2, XA_MAX = 34;
 
 /* ---------- grella de edificios para tellados e cornixas ---------- */
+// os monumentos (torre da homenaxe, igrexas, mosteiro...) non están no catastro: tómanse dos seus colisores
+const XA_MONUM = new Set(['torre', 'torreon', 'porta', 'mosteiro', 'igrexa', 'colexio', 'clarisas', 'estacion', 'museo', 'ferroviario', 'conservatorio', 'edificio', 'hostal', 'hotel', 'concello', 'ruína', 'pabellon']);
+function xaMonumentos() {
+  const out = [];
+  for (const o of COLLIDERS) {
+    if (o.off || !XA_MONUM.has(o.tag)) continue;
+    let poly;
+    if (o.k === 'b') poly = [[o.x0, o.z0], [o.x1, o.z0], [o.x1, o.z1], [o.x0, o.z1]];
+    else if (o.k === 'o') poly = [[-o.hx, -o.hz], [o.hx, -o.hz], [o.hx, o.hz], [-o.hx, o.hz]].map(([x, z]) => [o.x + x * o.c + z * o.s, o.z - x * o.s + z * o.c]);
+    else poly = Array.from({ length: 10 }, (_, i) => [o.x + Math.cos(i * Math.PI / 5) * o.r, o.z + Math.sin(i * Math.PI / 5) * o.r]);
+    let top = o.base + o.h;
+    if (o.tag === 'torre' && G.torre && Math.hypot(poly[0][0] - G.torre.x, poly[0][1] - G.torre.z) < 20) top = G.torre.top + 0.2;   // a terraza da homenaxe
+    out.push({ poly, y0: o.base, H: top - o.base });
+  }
+  return out;
+}
 function xaGrid() {
   if (XA.grid) return XA.grid;
   const cell = 32, g = new Map();
-  for (const b of G.buildingsList || []) {
+  for (const b of (G.buildingsList || []).concat(xaMonumentos())) {
     if (!b.poly || b.poly.length < 3 || !(b.H > 2)) continue;
     const bb = polyBox(b.poly); b._bb = bb; b._top = (b.y0 || 0) + b.H;
     for (let i = Math.floor(bb.x0 / cell); i <= Math.floor(bb.x1 / cell); i++)

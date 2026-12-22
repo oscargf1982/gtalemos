@@ -555,10 +555,16 @@ function updateCamera(dt) {
     if (G.xacia && typeof xaciaCamera === 'function') { const xc = xaciaCamera(dt); dist = camMode === 1 ? xc.dist * 1.5 : xc.dist; fov = xc.fov; ty += xc.lift; }
     if (camIdle > 3 && p.speed > 1.5) { camYaw += angDiff(camYaw, p.yaw + Math.PI) * Math.min(1, dt * 0.8); }
   }
-  const cp = Math.cos(camPitch), px = tx + Math.sin(camYaw) * cp * dist, pz = tz + Math.cos(camYaw) * cp * dist;
+  let cp = Math.cos(camPitch), px = tx + Math.sin(camYaw) * cp * dist, pz = tz + Math.cos(camYaw) * cp * dist;
   let py = ty + Math.sin(camPitch) * dist + 0.4;
   // colisión da cámara
-  const t = segBlocked(tx, tz, ty, px, pz, py);
+  let t = segBlocked(tx, tz, ty, px, pz, py);
+  // coa Xacia: se algo tapa a cámara de preto (ao trepar xunto a outro edificio), buscar outro ángulo (dun lado ou desde arriba) antes que pegarse
+  if (G.xacia && !pl.car && t < 0.6) for (const [dy, a] of [[0, 0.7], [0.7, 0.35], [-0.7, 0.35], [0, 1.1], [1.25, 0.35], [-1.25, 0.35], [1.25, 0.9], [-1.25, 0.9]]) {
+    const c2 = Math.cos(a), yw = camYaw + dy, x2 = tx + Math.sin(yw) * c2 * dist, z2 = tz + Math.cos(yw) * c2 * dist, y2 = ty + Math.sin(a) * dist + 0.4, t2 = segBlocked(tx, tz, ty, x2, z2, y2);
+    if (t2 > t + 0.05) { t = t2; px = x2; pz = z2; py = y2; }
+    if (t >= 0.6) break;
+  }
   let fxp = lerp(tx, px, t * 0.92), fzp = lerp(tz, pz, t * 0.92); py = lerp(ty, py, t * 0.92);
   py = Math.max(py, groundH(fxp, fzp) + 0.4);
   const k = pl.car ? 1 - Math.pow(0.0005, dt) : 1 - Math.pow(0.00002, dt);
