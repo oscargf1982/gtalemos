@@ -32,16 +32,75 @@ function xaMonumentos() {
     else poly = Array.from({ length: 10 }, (_, i) => [o.x + Math.cos(i * Math.PI / 5) * o.r, o.z + Math.sin(i * Math.PI / 5) * o.r]);
     let top = o.base + o.h;
     if (o.tag === 'torre' && G.torre && Math.hypot(poly[0][0] - G.torre.x, poly[0][1] - G.torre.z) < 20) top = G.torre.top + 0.2;   // a terraza da homenaxe
-    out.push({ poly, y0: o.base, H: top - o.base });
+    out.push({ poly, y0: o.base, H: top - o.base, plano: o.tag === 'torre' && top !== o.base + o.h });   // a homenaxe xa ten a súa terraza
   }
   return out;
 }
+/* os colisores dos monumentos quedan curtos respecto do que se ve: mídese o tellado real do modelo 3D
+   (unha grella de alturas por monumento, percorrendo unha soa vez os triángulos da escena) */
+const XA_HM = 0.8;
+function xaAlturasReais(monum) {
+  const L = monum.filter(b => !b.plano);
+  for (const b of L) {
+    const bb = polyBox(b.poly); b.hx0 = bb.x0 - 0.8; b.hz0 = bb.z0 - 0.8; b.hx1 = bb.x1 + 0.8; b.hz1 = bb.z1 + 0.8;
+    b.nx = Math.ceil((b.hx1 - b.hx0) / XA_HM) + 1; b.nz = Math.ceil((b.hz1 - b.hz0) / XA_HM) + 1;
+    b.hm = new Float32Array(b.nx * b.nz).fill(-1e9); b.lim = b.y0 + b.H + 22;
+  }
+  const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], box = new THREE.Box3();
+  G.scene.updateMatrixWorld(true);
+  G.scene.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.visible) return;
+    const geo = o.geometry, pos = geo.attributes && geo.attributes.position; if (!pos || o.material.isShaderMaterial) return;
+    if (!geo.boundingBox) geo.computeBoundingBox(); box.copy(geo.boundingBox).applyMatrix4(o.matrixWorld);
+    const C = L.filter(b => !(box.max.x < b.hx0 || box.min.x > b.hx1 || box.max.z < b.hz0 || box.min.z > b.hz1)); if (!C.length) return;
+    const idx = geo.index, n = idx ? idx.count : pos.count;
+    for (let i = 0; i + 2 < n; i += 3) {
+      for (let k = 0; k < 3; k++) v[k].fromBufferAttribute(pos, idx ? idx.getX(i + k) : i + k).applyMatrix4(o.matrixWorld);
+      const [a, b1, c] = v, x0 = Math.min(a.x, b1.x, c.x), x1 = Math.max(a.x, b1.x, c.x), z0 = Math.min(a.z, b1.z, c.z), z1 = Math.max(a.z, b1.z, c.z);
+      const den = (b1.z - c.z) * (a.x - c.x) + (c.x - b1.x) * (a.z - c.z); if (Math.abs(den) < 1e-6) continue;   // paredes verticais
+      for (const m of C) {
+        if (x1 < m.hx0 || x0 > m.hx1 || z1 < m.hz0 || z0 > m.hz1) continue;
+        const i0 = Math.max(0, Math.ceil((x0 - m.hx0) / XA_HM)), i1 = Math.min(m.nx - 1, Math.floor((x1 - m.hx0) / XA_HM));
+        const j0 = Math.max(0, Math.ceil((z0 - m.hz0) / XA_HM)), j1 = Math.min(m.nz - 1, Math.floor((z1 - m.hz0) / XA_HM));
+        for (let ii = i0; ii <= i1; ii++) for (let j = j0; j <= j1; j++) {
+          const x = m.hx0 + ii * XA_HM, z = m.hz0 + j * XA_HM;
+          const u = ((b1.z - c.z) * (x - c.x) + (c.x - b1.x) * (z - c.z)) / den, w = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / den;
+          if (u < -0.01 || w < -0.01 || u + w > 1.01) continue;
+          const y = u * a.y + w * b1.y + (1 - u - w) * c.y, q = ii * m.nz + j;
+          if (y <= m.lim && y > m.hm[q]) m.hm[q] = y;
+        }
+      }
+    }
+  });
+  for (const b of L) { let mx = -1e9; for (const h of b.hm) if (h > mx) mx = h; b.hmax = mx; if (!(mx > b.y0)) b.hm = null; }
+}
+// altura do tellado nun punto (-1e9 se alí non hai nada debuxado): varios monumentos pódense solapar, manda o máis alto
+function xaHM(b, x, z) {
+  let h = xaHMde(b, x, z);
+  for (const m of XA.monum || []) if (m !== b && x > m.hx0 && x < m.hx1 && z > m.hz0 && z < m.hz1) h = Math.max(h, xaHMde(m, x, z));
+  return h;
+}
+function xaHMde(b, x, z) {
+  const i = Math.round((x - b.hx0) / XA_HM), j = Math.round((z - b.hz0) / XA_HM);
+  return i < 0 || j < 0 || i >= b.nx || j >= b.nz ? -1e9 : b.hm[i * b.nz + j];
+}
+// un punto do catastro que queda por baixo do que se ve dun monumento non é un tellado onde pousarse
+function xaTapado(x, z, h) { return (XA.monum || []).some(m => x > m.hx0 && x < m.hx1 && z > m.hz0 && z < m.hz1 && xaHM(m, x, z) > h + 1); }
+// altura á que remata unha fachada, mirando cara a dentro desde o punto de contacto
+function xaTop(b, hx, hz, nx, nz) {
+  if (!b.hm) return b._top;
+  let h = -1e9; for (const d of [0.6, 1.3, 2.2]) h = Math.max(h, xaHM(b, hx - nx * d, hz - nz * d));
+  return h;
+}
 function xaGrid() {
   if (XA.grid) return XA.grid;
-  const cell = 32, g = new Map();
-  for (const b of (G.buildingsList || []).concat(xaMonumentos())) {
+  const cell = 32, g = new Map(), monum = xaMonumentos();
+  xaAlturasReais(monum); XA.monum = monum.filter(m => m.hm);
+  // casas do catastro que quedan tapadas por un monumento (non se ven): se contasen, a xacia quedaría dentro del
+  const tapada = b => monum.some(m => m.hm && inPoly(b.cx, b.cz, m.poly) && xaHM(m, b.cx, b.cz) > (b.y0 || 0) + b.H + 1);
+  for (const b of (G.buildingsList || []).filter(b => !tapada(b)).concat(monum)) {
     if (!b.poly || b.poly.length < 3 || !(b.H > 2)) continue;
-    const bb = polyBox(b.poly); b._bb = bb; b._top = (b.y0 || 0) + b.H;
+    const bb = polyBox(b.poly); b._bb = bb; b._top = b.hm ? b.hmax : (b.y0 || 0) + b.H;
     for (let i = Math.floor(bb.x0 / cell); i <= Math.floor(bb.x1 / cell); i++)
       for (let j = Math.floor(bb.z0 / cell); j <= Math.floor(bb.z1 / cell); j++) { const k = i + ',' + j; if (!g.has(k)) g.set(k, []); g.get(k).push(b); }
   }
@@ -102,6 +161,8 @@ function xaWallHit(x0, z0, x1, z1, y) {
       if (t < 0 || t > 1 || u < 0 || u > 1 || t >= bt) continue;
       const el = Math.hypot(ex, ez) || 1; let nx = ez / el, nz = -ex / el;
       if ((x0 - a[0]) * nx + (z0 - a[1]) * nz < 0) { nx = -nx; nz = -nz; }     // normal cara a fóra (onde estabamos)
+      if (b.hm && !(y < xaTop(b, x0 + dx * t, z0 + dz * t, nx, nz) - 0.3)) continue;
+      if (!b.hm && xaTapado(x0 + dx * t - nx * 0.6, z0 + dz * t - nz * 0.6, b._top)) continue;   // casa tapada polo monumento
       bt = t; best = { b, nx, nz, hx: x0 + dx * t, hz: z0 + dz * t };
     }
   }
@@ -109,14 +170,15 @@ function xaWallHit(x0, z0, x1, z1, y) {
 }
 const XA_WALLD = 0.6;   // distancia á fachada mentres trepa
 function xaEnterWall(p, w) {
-  if (w.b._top - p.y < 1.4) { xaVault(p, w.b, w.hx - w.nx * 0.9, w.hz - w.nz * 0.9); return; }   // un muro baixo: súbese dun chimpo
+  if (xaTop(w.b, w.hx, w.hz, w.nx, w.nz) - p.y < 1.4) { xaVault(p, w.b, w.hx - w.nx * 0.9, w.hz - w.nz * 0.9); return; }   // un muro baixo: súbese dun chimpo
   XA.st = 'wall'; XA.anchor = null; XA.wall = { b: w.b, nx: w.nx, nz: w.nz, px: w.hx, pz: w.hz };
   XA.vx = XA.vz = 0; XA.vy = Math.max(0, Math.min(XA.vy, 4));
   p.yaw = Math.atan2(-w.nx, -w.nz);
   if (G.sfx && G.sfx.whoosh) G.sfx.whoosh();
 }
 function xaVault(p, b, x, z) {
-  p.x = x; p.z = z; p.y = b._top; XA.st = 'ground'; XA.wall = null; XA.vy = 0; XA.vx *= 0.3; XA.vz *= 0.3;
+  let top = b._top; if (b.hm) { top = xaHM(b, x, z); if (top < -1e8) top = p.y; }
+  p.x = x; p.z = z; p.y = top; XA.st = 'ground'; XA.wall = null; XA.vy = 0; XA.vx *= 0.3; XA.vz *= 0.3;
 }
 // tellado a catro augas (o mesmo cálculo que hipRoofPoly en city.js): altura sobre a cornixa no punto x,z
 function xaHip(b) {
@@ -147,7 +209,8 @@ function xaFloor(x, z, y) {
   if (inRiver(x, z)) f = Math.max(f, -1.05);       // a xacia vai pola superficie da auga
   for (const b of xaNear(x, z, 1)) {
     const bb = b._bb; if (x < bb.x0 || x > bb.x1 || z < bb.z0 || z > bb.z1) continue;
-    if (b._top > f && y >= b._top - 0.9 && inPoly(x, z, b.poly)) f = Math.max(f, b._top + xaRoofH(b, x, z));
+    if (b.hm) { const h = xaHM(b, x, z); if (h > f && y >= h - 0.9) f = h; continue; }
+    if (b._top > f && y >= b._top - 0.9 && inPoly(x, z, b.poly)) { const h = b._top + xaRoofH(b, x, z); if (!xaTapado(x, z, h)) f = Math.max(f, h); }
   }
   return f;
 }
@@ -169,6 +232,7 @@ function xaAnchor(p) {
   };
   for (const q of xaPointsNear(p.x + dx * 10, p.z + dz * 10, 26)) score(q.x, q.y, q.z);
   for (const b of xaNear(p.x + dx * 10, p.z + dz * 10, 26)) {
+    if (b.hm) continue;   // nos monumentos as cornixas non son planas: xa dan puntos de agarre as copas e torres
     const top = b._top, P = b.poly;
     if (top < p.y + 3.5) continue;                         // ten que quedar por riba
     for (let i = 0; i < P.length; i++) {
@@ -304,7 +368,7 @@ function xaciaFoot(dt) {
     // pegada á fachada; ao chegar arriba, sobe ao tellado; se a parede se acaba de lado, cae
     const d = (nx - W.px) * W.nx + (nz - W.pz) * W.nz; nx += (XA_WALLD - d) * W.nx; nz += (XA_WALLD - d) * W.nz;
     const bx = nx - W.nx * (XA_WALLD + 0.4), bz = nz - W.nz * (XA_WALLD + 0.4);
-    if (ny + 0.2 >= W.b._top) { xaVault(p, W.b, bx - W.nx * 0.5, bz - W.nz * 0.5); return xaPost(p, dt, water); }
+    if (ny + 0.2 >= xaTop(W.b, nx - W.nx * XA_WALLD, nz - W.nz * XA_WALLD, W.nx, W.nz)) { xaVault(p, W.b, bx - W.nx * 0.5, bz - W.nz * 0.5); return xaPost(p, dt, water); }
     if (!inPoly(bx, bz, W.b.poly)) {
       // esquina: se hai outra fachada ao lado, xira con ela; se non, sóltase
       const w2 = xaWallHit(nx, nz, bx - W.nx * 0.2, bz - W.nz * 0.2, ny) || xaWallHit(nx, nz, nx + XA.vx * 0.3 - W.nx, nz + XA.vz * 0.3 - W.nz, ny);
@@ -322,6 +386,14 @@ function xaciaFoot(dt) {
     if (w) {
       nx = w.hx + w.nx * XA_WALLD; nz = w.hz + w.nz * XA_WALLD; if (XA.st === 'ground') ny = p.y;
       p.x = nx; p.z = nz; p.y = ny; xaEnterWall(p, w);
+      return xaPost(p, dt, water);
+    }
+    // dentro dun monumento: unha parte máis alta (torre, nave) tamén é unha parede que se trepa
+    if (ml > 1e-4) for (const b of xaNear(nx, nz, 1)) {
+      if (!b.hm) continue;
+      const ax = nx + mdx / ml * 0.5, az = nz + mdz / ml * 0.5, y = Math.max(p.y, ny), h = xaHM(b, ax, az);
+      if (!(h > y + 0.9) || xaHM(b, p.x, p.z) > y + 0.9 || !inPoly(p.x, p.z, b.poly)) continue;
+      xaEnterWall(p, { b, nx: -mdx / ml, nz: -mdz / ml, hx: ax, hz: az });
       return xaPost(p, dt, water);
     }
   }
