@@ -5,7 +5,8 @@
    - botón «Instalar no móbil» no menú cando Chrome ofrece instalala
    - no navegador do móbil: ao premer Xogar pasa a pantalla completa e en horizontal
    ========================================================== */
-const APP = { prompt: null, standalone: matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true };
+const APP = { prompt: null, standalone: matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true || /[?&]app=1/.test(location.search) };
+if (APP.standalone) document.documentElement.classList.add('app');
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude|claudeusercontent/.test(location.hostname))
   addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); APP.prompt = e; appInstallBtn(); });

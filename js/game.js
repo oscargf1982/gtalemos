@@ -23,12 +23,13 @@ function detectQuality() {
   const mobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || (matchMedia('(pointer: coarse)').matches && innerWidth < 1100);
   return mobile ? 'med' : 'high';
 }
+function appMode() { return typeof APP !== 'undefined' && APP.standalone; }
 function boot() {
   Q = $('optQuality').value = (() => { try { return localStorage.getItem('lemosQ') || detectQuality(); } catch (e) { return detectQuality(); } })();
   QS = QUALITY[Q];
   renderer = new THREE.WebGLRenderer({ antialias: Q !== 'low', powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, QS.pr));
-  renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, QS.pr, appMode() ? 1.25 : 9));
+  renderer.setSize(innerWidth, innerHeight, false);   // o tamaño en pantalla ponno o CSS (100%)
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = QS.shadow > 0; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -39,7 +40,7 @@ function boot() {
   scene.fog = new THREE.FogExp2(0xa8b8c4, 0.0017);
   camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.15, 3200);
   camera.position.set(60, 90, 160);
-  addEventListener('resize', onResize);
+  watchScreen();
   setLoad(0.05, 'Pintando texturas de granito e lousa…');
   setTimeout(() => {
     makeTextures(Q);
@@ -64,7 +65,25 @@ function boot() {
   }, 60);
 }
 function setLoad(f, msg) { $('loadBar').style.transform = `scaleX(${f})`; $('loadMsg').textContent = msg; }
-function onResize() { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+// tamaño real do visor: na app instalada o xiro e a pantalla completa non sempre avisan con «resize»
+let _vw = 0, _vh = 0, _vpr = 0;
+function onResize() {
+  const v = $('view'), w = Math.round(v.clientWidth || innerWidth), h = Math.round(v.clientHeight || innerHeight), pr = renderer.getPixelRatio();
+  if (!w || !h || (w === _vw && h === _vh && pr === _vpr)) return;   // non refacer o búfer se non cambiou nada (cada vez parpadea en negro)
+  _vw = w; _vh = h; _vpr = pr;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+function watchScreen() {
+  const later = () => { onResize(); setTimeout(onResize, 250); setTimeout(onResize, 900); };
+  for (const ev of ['resize', 'orientationchange', 'pageshow']) addEventListener(ev, later);
+  for (const ev of ['fullscreenchange', 'visibilitychange']) document.addEventListener(ev, later);
+  if (window.visualViewport) visualViewport.addEventListener('resize', later);
+  if (window.ResizeObserver) new ResizeObserver(later).observe($('view'));
+  // se Android retira a memoria gráfica (ao cambiar de app), recuperar en vez de quedar en negro
+  renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); });
+  renderer.domElement.addEventListener('webglcontextrestored', () => location.reload());
+  later();
+}
 
 /* ---------- Ceo, sol, néboa ---------- */
 const SKY_VS = `varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p.xyww; }`;
@@ -1058,7 +1077,7 @@ function loop(now) {
   (typeof pixRender === 'function' ? pixRender(scene, camera) : renderer.render(scene, camera));
   if (typeof relevoEnd === 'function') relevoEnd();
   // resolución dinámica: baixa a densidade de píxeles se o equipo non chega a ~35 fps
-  if (dt > 0 && !window.__test) { fpsAcc += dt; fpsN++; if (fpsAcc > 3) { const avg = fpsAcc / fpsN; const pr = renderer.getPixelRatio(); if (avg > 0.029 && pr > 0.6) { renderer.setPixelRatio(Math.max(0.6, pr - 0.15)); onResize(); } else if (avg < 0.017 && pr < Math.min(devicePixelRatio, QS.pr) - 0.01) { renderer.setPixelRatio(Math.min(Math.min(devicePixelRatio, QS.pr), pr + 0.1)); onResize(); } fpsAcc = 0; fpsN = 0; } }
+  if (dt > 0 && !window.__test && !appMode()) { fpsAcc += dt; fpsN++; if (fpsAcc > 3) { const avg = fpsAcc / fpsN; const pr = renderer.getPixelRatio(); if (avg > 0.029 && pr > 0.6) { renderer.setPixelRatio(Math.max(0.6, pr - 0.15)); onResize(); } else if (avg < 0.017 && pr < Math.min(devicePixelRatio, QS.pr) - 0.01) { renderer.setPixelRatio(Math.min(Math.min(devicePixelRatio, QS.pr), pr + 0.1)); onResize(); } fpsAcc = 0; fpsN = 0; } }
 }
 function simulate(dt, menu) {
   const pl = G.player;
