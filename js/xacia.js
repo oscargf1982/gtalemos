@@ -102,12 +102,36 @@ function xaEnterWall(p, w) {
 function xaVault(p, b, x, z) {
   p.x = x; p.z = z; p.y = b._top; XA.st = 'ground'; XA.wall = null; XA.vy = 0; XA.vx *= 0.3; XA.vz *= 0.3;
 }
+// tellado a catro augas (o mesmo cálculo que hipRoofPoly en city.js): altura sobre a cornixa no punto x,z
+function xaHip(b) {
+  if (b._hip !== undefined) return b._hip;
+  b._hip = null; if (!b.roof) return null;
+  const P = b.poly; let cx = 0, cz = 0; for (const [x, z] of P) { cx += x; cz += z; } cx /= P.length; cz /= P.length;
+  let sxx = 0, szz = 0, sxz = 0; for (const [x, z] of P) { const dx = x - cx, dz = z - cz; sxx += dx * dx; szz += dz * dz; sxz += dx * dz; }
+  const th = 0.5 * Math.atan2(2 * sxz, sxx - szz), ux = Math.cos(th), uz = Math.sin(th), vx = -uz, vz = ux;
+  let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+  for (const [x, z] of P) { const u = (x - cx) * ux + (z - cz) * uz, v = (x - cx) * vx + (z - cz) * vz; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+  u0 -= 0.3; u1 += 0.3; v0 -= 0.3; v1 += 0.3;
+  const uc = (u0 + u1) / 2, vc = (v0 + v1) / 2; let a = (u1 - u0) / 2, bb = (v1 - v0) / 2;
+  if (a < 1.5 || bb < 1.5) return null;
+  let Ax = ux, Az = uz, Bx = vx, Bz = vz;
+  if ((b.roof === 1) !== (a >= bb)) { [Ax, Az, Bx, Bz] = [vx, vz, ux, uz]; const t = a; a = bb; bb = t; }
+  const r = Math.max(0, a - bb * 0.9), h = Math.min(b.rise, Math.max(1, bb * 0.75));
+  b._hip = { ox: cx + uc * ux + vc * vx, oz: cz + uc * uz + vc * vz, Ax, Az, Bx, Bz, a, bb, r, h };
+  return b._hip;
+}
+function xaRoofH(b, x, z) {
+  const R = xaHip(b); if (!R || !(R.h > 0)) return 0;
+  const dx = x - R.ox, dz = z - R.oz, sa = Math.abs(dx * R.Ax + dz * R.Az), sb = Math.abs(dx * R.Bx + dz * R.Bz);
+  const k = Math.min(1 - sb / R.bb, R.a > R.r + 1e-3 ? (R.a - sa) / (R.a - R.r) : 1);
+  return clamp(k, 0, 1) * R.h;
+}
 function xaFloor(x, z, y) {
   let f = groundH(x, z);
   if (inRiver(x, z)) f = Math.max(f, -1.05);       // a xacia vai pola superficie da auga
   for (const b of xaNear(x, z, 1)) {
     const bb = b._bb; if (x < bb.x0 || x > bb.x1 || z < bb.z0 || z > bb.z1) continue;
-    if (b._top > f && y >= b._top - 0.9 && inPoly(x, z, b.poly)) f = b._top;
+    if (b._top > f && y >= b._top - 0.9 && inPoly(x, z, b.poly)) f = Math.max(f, b._top + xaRoofH(b, x, z));
   }
   return f;
 }
@@ -279,7 +303,9 @@ function xaciaFoot(dt) {
   }
   // outros obstáculos: empurrar fóra
   const q = p._q || (p._q = { x: 0, z: 0 }), o = p._o || (p._o = {}); q.x = nx; q.z = nz;
-  if (collideCircle(q, 0.32, ny + 0.4, o)) {
+  // por riba do chan (tellados, saltos): os muros finos das beiras dos edificios non frean; as fachadas máis altas xa se trepan
+  const elev = ny > groundH(nx, nz) + 1.5 ? 2.2 : 0;
+  if (collideCircle(q, 0.32, ny + 0.4 + elev, o)) {
     nx = q.x; nz = q.z;
     if (o.x || o.z) { const l = Math.hypot(o.x, o.z) || 1, ux = o.x / l, uz = o.z / l, vn = XA.vx * ux + XA.vz * uz; if (vn < 0) { XA.vx -= vn * ux; XA.vz -= vn * uz; } }
     if (XA.st === 'swing' && XA.sw) XA.sw.om *= 0.6;            // bater na parede: perde velocidade
