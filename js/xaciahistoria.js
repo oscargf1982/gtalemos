@@ -235,7 +235,7 @@ function updateXaciaMission(dt) {
     for (const m of rest) {
       m.scale.setScalar(1.3 + Math.sin(XA.t * 6 + m.position.x) * 0.2);
       if (Math.hypot(p.x - m.position.x, p.y + 0.9 - m.position.y, p.z - m.position.z) < 4.5) {
-        G.scene.remove(m); X.hits++; if (G.sfx && G.sfx.cash) G.sfx.cash(); G.shake = 0.6;
+        G.scene.remove(m); X.hits++; if (typeof xamAttack === 'function') xamAttack(); if (G.sfx && G.sfx.cash) G.sfx.cash(); G.shake = 0.6;
         for (let i = 0; i < 40; i++) world.smoke.emit(m.position.x, m.position.y, m.position.z, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10, 0.4, 1.2, 0x9be8ff, 0.9);
       }
     }
