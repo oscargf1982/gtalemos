@@ -482,7 +482,7 @@ function startXacia(fresh) {
   ['btnMartin', 'martinBox', 'btnStory', 'storyPwd', 'btnXacia'].forEach(id => { if ($(id)) $(id).hidden = true; });
   // aspecto: pel clara con reflexos de auga, cabelo longo verde escuro, escamas turquesa
   const p = G.player.ped; Object.assign(p.col, { skin: '#cfe6df', hair: '#1d5a4c', shirt: '#2a9a96', pants: '#1c5f74', shoe: '#0f3a40', sleeve: false }); p.female = true; world.crowd.paint(p);
-  if (typeof PORTRAITS !== 'undefined' && typeof pixelFace === 'function') PORTRAITS['A Xacia'] = pixelFace({ skin: '#cfe6df', skinD: '#9cc7bb', hair: '#1d5a4c', shirt: '#2a9a96', collar: '#7fe3ff', smile: true, bg: '#0b2a33', bg2: '#2f8aa0' });
+  if (typeof PORTRAITS !== 'undefined') PORTRAITS['A Xacia'] = 'img/xacia-face.png';   // retrato achegado polo autor
   G.startPos = { x: XA_START.x, z: XA_START.z, yaw: Math.PI };
   startGame();
   skipIntro();
