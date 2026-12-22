@@ -5,9 +5,10 @@
    da poza da Ponte Vella para defender o río Cabe. Móvese pola
    vila balanceándose con cordas de auga enganchadas ás cornixas.
    Control dunha soa tecla (Espazo / botón AUGA):
-     · premer = enganchar a corda de auga na cornixa máis axeitada
-     · manter = balancearse
-     · soltar = soltar a corda e saír disparada
+     · premer = enganchar a corda de auga na cornixa, árbore, farola ou
+       calquera obxecto alto máis axeitado
+     · manter = balancearse e subir ata a altura do agarre
+     · soltar = soltar a corda; se vai subindo, a inercia impúlsaa máis arriba
      · volver premer = enganchar outra cornixa
    (se non hai ningunha cornixa a tiro, premer fai un salto alto)
    ========================================================== */
@@ -36,6 +37,39 @@ function xaNear(x, z, r) {
     for (let j = Math.floor((z - r) / cell); j <= Math.floor((z + r) / cell); j++) { const l = g.get(i + ',' + j); if (l) for (const b of l) out.add(b); }
   return out;
 }
+/* puntos de enganche que non son cornixas: copas de árbores, farolas, postes, monumentos...
+   Calcúlanse unha vez a partir das mallas instanciadas estáticas e dos colisores. */
+function xaPoints() {
+  if (XA.pts) return XA.pts;
+  const cell = 32, g = new Map(), add = (x, y, z) => { if (!(y > groundH(x, z) + 3)) return; const k = Math.floor(x / cell) + ',' + Math.floor(z / cell); if (!g.has(k)) g.set(k, []); g.get(k).push({ x, y, z }); };
+  const crowdMeshes = new Set(world.crowd && world.crowd.meshes ? Object.values(world.crowd.meshes) : []);
+  const m4 = new THREE.Matrix4(), v = new THREE.Vector3();
+  G.scene.traverse(o => {
+    if (!o.isInstancedMesh || crowdMeshes.has(o) || o === (typeof GUIA !== 'undefined' && GUIA.mesh) || o.count > 30000) return;
+    if (o.instanceMatrix.usage === THREE.DynamicDrawUsage) return;
+    const geo = o.geometry; if (!geo.boundingBox) geo.computeBoundingBox(); const bb = geo.boundingBox;
+    if (bb.max.y < 2.2 || bb.max.y - bb.min.y < 1.5) return;              // só obxectos que se levantan do chan
+    o.updateMatrixWorld();
+    const cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, m4); m4.premultiply(o.matrixWorld); v.set(cx, bb.max.y * 0.92, cz).applyMatrix4(m4);
+      if (Math.abs(v.x) < 1e5 && v.y > -50) add(v.x, v.y, v.z);
+    }
+  });
+  // colisores altos que non son edificios do catastro (monumentos, piares, columnas...)
+  for (const c of (typeof COLLIDERS !== 'undefined' ? COLLIDERS : [])) {
+    const top = c.base + c.h; if (c.tag === 'edif' || !(top > 4)) continue;
+    if (c.k === 'c') add(c.x, top, c.z);
+    else { const x0 = c.x0, x1 = c.x1, z0 = c.z0, z1 = c.z1; for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, (z0 + z1) / 2]]) add(x, top, z); }
+  }
+  XA.pts = { cell, g }; return XA.pts;
+}
+function xaPointsNear(x, z, r) {
+  const { cell, g } = xaPoints(), out = [];
+  for (let i = Math.floor((x - r) / cell); i <= Math.floor((x + r) / cell); i++)
+    for (let j = Math.floor((z - r) / cell); j <= Math.floor((z + r) / cell); j++) { const l = g.get(i + ',' + j); if (l) out.push(...l); }
+  return out;
+}
 /* chan baixo os pés: rúa ou tellado (se xa estamos por riba del) */
 function xaFloor(x, z, y) {
   let f = groundH(x, z);
@@ -53,6 +87,19 @@ function xaAnchor(p) {
   let dx = sp > 3 ? XA.vx / sp : -Math.sin(camYaw), dz = sp > 3 ? XA.vz / sp : -Math.cos(camYaw);
   if (Math.hypot(IN.mx, IN.my) > 0.2) { const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw), wx = fx * IN.my - fz * IN.mx, wz = fz * IN.my + fx * IN.mx, l = Math.hypot(wx, wz) || 1; dx = dx * 0.4 + wx / l * 0.6; dz = dz * 0.4 + wz / l * 0.6; const l2 = Math.hypot(dx, dz) || 1; dx /= l2; dz /= l2; }
   let best = null, bs = -1e9;
+  const score = (x, y, z) => {
+    const ox = x - p.x, oz = z - p.z, h = Math.hypot(ox, oz); if (h < 5 || h > 34) return;
+    const ahead = (ox * dx + oz * dz) / h; if (ahead < 0.25) return;
+    const up = y - p.y; if (up < 3 || y - groundH(x, z) < 5.5) return;
+    const side = Math.abs(ox * dz - oz * dx);
+    const s = ahead * 2 - Math.abs(h - 16) * 0.12 + Math.min(up, 22) * 0.12 - Math.max(0, 3 - side) * 0.15 + Math.min(side, 8) * 0.04;
+    if (s > bs) { bs = s; best = { x, y, z }; }
+  };
+  // árbores e obxectos: o enganche desprázase 1,6 m de lado para que o arco non pase polo tronco
+  for (const q of xaPointsNear(p.x + dx * 18, p.z + dz * 18, 30)) {
+    const ox = q.x - p.x, oz = q.z - p.z, h = Math.hypot(ox, oz) || 1, sd = (ox * dz - oz * dx) >= 0 ? 1 : -1;
+    score(q.x - oz / h * 1.6 * sd, q.y, q.z + ox / h * 1.6 * sd);
+  }
   for (const b of xaNear(p.x + dx * 18, p.z + dz * 18, 30)) {
     const top = b._top, P = b.poly;
     if (top < p.y + 3.5) continue;                         // ten que quedar por riba
@@ -74,10 +121,28 @@ function xaAnchor(p) {
 
 function xaAttach(p, fromGround) {
   const a = xaAnchor(p); if (!a) return false;
-  XA.anchor = a; XA.L = Math.hypot(a.x - p.x, a.y - (p.y + 1.7), a.z - p.z) * (fromGround ? 0.8 : 0.92); XA.st = 'swing';
-  if (fromGround) { XA.vy = 6.5; const sp = Math.hypot(XA.vx, XA.vz); if (sp < 4) { const dx = a.x - p.x, dz = a.z - p.z, l = Math.hypot(dx, dz) || 1; XA.vx += dx / l * 5; XA.vz += dz / l * 5; } }
+  // péndulo nun plano vertical: ángulo θ dende a vertical baixo o agarre (negativo = detrás)
+  const hx = p.x - a.x, hz = p.z - a.z, hd = Math.hypot(hx, hz), dy = a.y - (p.y + 1.7);
+  let ux, uz;
+  if (hd > 0.5) { ux = -hx / hd; uz = -hz / hd; } else { const sp = Math.hypot(XA.vx, XA.vz) || 1; ux = XA.vx / sp || Math.sin(p.yaw); uz = XA.vz / sp || Math.cos(p.yaw); }
+  const d = Math.hypot(hd, dy), maxL = a.y - groundH(a.x, a.z) - 2.2;       // o punto máis baixo do arco non toca o chan
+  const L = Math.max(4, Math.min(d, maxL));
+  const th = -Math.atan2(hd, Math.max(0.3, dy));
+  // velocidade angular inicial a partir da velocidade que levabamos (compoñente tanxencial)
+  const tx = Math.cos(th), ty = Math.sin(th);
+  let om = ((XA.vx * ux + XA.vz * uz) * tx + XA.vy * ty) / L;
+  if (fromGround) om = Math.max(om, 1.6 / Math.sqrt(L));                 // dende o chan: arrinque cara adiante
+  XA.anchor = a; XA.sw = { th, om, L, ux, uz, ox: p.x - (a.x + ux * L * Math.sin(th)), oy: p.y - (a.y - L * Math.cos(th) - 1.7), oz: p.z - (a.z + uz * L * Math.sin(th)) };
+  XA.st = 'swing';
   if (G.sfx && G.sfx.whoosh) G.sfx.whoosh();
   return true;
+}
+function xaRelease() {
+  XA.st = 'air'; XA.anchor = null;
+  if (XA.vy > 0) XA.vy = XA.vy * 1.35 + 4;          // fase ascendente: a inercia lánzaa máis arriba
+  else XA.vy += 1.5;
+  XA.vx *= 1.1; XA.vz *= 1.1;
+  const s3 = Math.hypot(XA.vx, XA.vy, XA.vz); if (s3 > XA_MAX) { const k = XA_MAX / s3; XA.vx *= k; XA.vy *= k; XA.vz *= k; }
 }
 /* ---------- corda de auga ---------- */
 function xaRope() {
@@ -91,7 +156,7 @@ function xaDrawRope(p) {
   const r = xaRope();
   if (XA.st !== 'swing' || !XA.anchor) { r.visible = false; return; }
   const hx = p.x + Math.cos(p.yaw) * 0.25, hz = p.z - Math.sin(p.yaw) * 0.25;
-  _xa1.set(hx, p.y + 1.75, hz); _xa2.set(XA.anchor.x, XA.anchor.y, XA.anchor.z);
+  if (typeof xamActive === 'function' && xamActive()) _xa1.copy(XAM.hand); else _xa1.set(hx, p.y + 1.75, hz); _xa2.set(XA.anchor.x, XA.anchor.y, XA.anchor.z);
   const L = _xa1.distanceTo(_xa2); r.position.copy(_xa1); r.lookAt(_xa2); r.scale.set(1 + Math.sin(XA.t * 30) * 0.25, 1, L); r.visible = true;
   r.material.opacity = 0.7 + Math.sin(XA.t * 18) * 0.15;
   if (Math.random() < 0.35) { const k = Math.random(); world.smoke.emit(_xa1.x + (_xa2.x - _xa1.x) * k, _xa1.y + (_xa2.y - _xa1.y) * k, _xa1.z + (_xa2.z - _xa1.z) * k, 0, -1.5, 0, 0.18, 0.5, 0x9be8ff, 0.5); }
@@ -122,40 +187,42 @@ function xaciaFoot(dt) {
     if (mag > 0.05) { XA.vx += wx / wl * 5.5 * mag * dt; XA.vz += wz / wl * 5.5 * mag * dt; }
     // cada pulsación no aire engancha outra cornixa
     if (XA.st === 'air' && press) xaAttach(p, false);
-    if (XA.st === 'swing') {
-      // empuxe do balanceo cara a onde imos e un chisco de recollida da corda
-      const sp = Math.hypot(XA.vx, XA.vz) || 1;
-      XA.vx += XA.vx / sp * 4 * dt; XA.vz += XA.vz / sp * 4 * dt;
-      if (mag > 0.05) { XA.vx += wx / wl * 6 * dt; XA.vz += wz / wl * 6 * dt; }
-      XA.L = Math.max(5, XA.L - 1.2 * dt);
-      // soltar a tecla: soltar a corda e saír disparada
-      if (!IN.jump) { XA.st = 'air'; XA.anchor = null; XA.vy = Math.max(XA.vy, 0) + 5; XA.vx *= 1.12; XA.vz *= 1.12; }
-    }
   }
+  if (XA.st === 'swing' && !IN.jump) xaRelease();          // soltar a tecla: soltar a corda
   // integrar
-  const s3 = Math.hypot(XA.vx, XA.vy, XA.vz); if (s3 > XA_MAX) { const k = XA_MAX / s3; XA.vx *= k; XA.vy *= k; XA.vz *= k; }
-  let nx = p.x + XA.vx * dt, ny = p.y + XA.vy * dt, nz = p.z + XA.vz * dt;
-  // restrición da corda (péndulo)
+  let nx, ny, nz;
   if (XA.st === 'swing' && XA.anchor) {
-    const A = XA.anchor, ex = nx - A.x, ey = ny + 1.7 - A.y, ez = nz - A.z, d = Math.hypot(ex, ey, ez);
-    if (d > XA.L) {
-      const ux = ex / d, uy = ey / d, uz = ez / d; nx = A.x + ux * XA.L; ny = A.y + uy * XA.L - 1.7; nz = A.z + uz * XA.L;
-      const vr = XA.vx * ux + XA.vy * uy + XA.vz * uz; if (vr > 0) { XA.vx -= vr * ux; XA.vy -= vr * uy; XA.vz -= vr * uz; }
-    }
-    // pasar por riba do punto de enganche: soltar soa
-    if (ny + 1.7 > A.y - 0.5) { XA.st = 'air'; XA.anchor = null; }
+    // manter premido: o balanceo bombea enerxía ata chegar á altura do agarre (θ = 90°)
+    const W = XA.sw, A = XA.anchor;
+    W.om += -(XA_G / W.L) * Math.sin(W.th) * dt;
+    // bombeo: a velocidade angular vai cara á xusta para chegar ata θ≈90° (altura do agarre)
+    const req = Math.sqrt(Math.max(0, 2 * XA_G / W.L * (Math.cos(W.th) - Math.cos(1.52))));
+    if (W.om > -0.2 && W.th < 1.5) W.om += (Math.max(req, 0.8) - W.om) * Math.min(1, dt * 3.5);
+    // a dirección pódese ir curvando co stick
+    if (mag > 0.05) { const want = Math.atan2(wx / wl, wz / wl), cur = Math.atan2(W.ux, W.uz), na = cur + clamp(angDiff(cur, want), -1, 1) * 0.9 * dt; W.ux = Math.sin(na); W.uz = Math.cos(na); }
+    W.th += W.om * dt;
+    const k = Math.min(1, dt * 6); W.ox -= W.ox * k; W.oy -= W.oy * k; W.oz -= W.oz * k;   // suavizar o enganche
+    const sn = Math.sin(W.th), cs = Math.cos(W.th);
+    nx = A.x + W.ux * W.L * sn + W.ox; ny = A.y - W.L * cs - 1.7 + W.oy; nz = A.z + W.uz * W.L * sn + W.oz;
+    const v = W.L * W.om; XA.vx = W.ux * cs * v; XA.vz = W.uz * cs * v; XA.vy = sn * v;
+    // chegou á altura do agarre: soltase soa e sae lanzada cara arriba
+    if (W.th >= 1.5 || W.th <= -1.55) xaRelease();
+  } else {
+    const s3 = Math.hypot(XA.vx, XA.vy, XA.vz); if (s3 > XA_MAX) { const k = XA_MAX / s3; XA.vx *= k; XA.vy *= k; XA.vz *= k; }
+    nx = p.x + XA.vx * dt; ny = p.y + XA.vy * dt; nz = p.z + XA.vz * dt;
   }
   // paredes: empurrar fóra dos edificios máis altos ca nós
   const q = p._q || (p._q = { x: 0, z: 0 }), o = p._o || (p._o = {}); q.x = nx; q.z = nz;
   if (collideCircle(q, 0.32, ny + 0.4, o)) {
     nx = q.x; nz = q.z;
     if (o.x || o.z) { const l = Math.hypot(o.x, o.z) || 1, ux = o.x / l, uz = o.z / l, vn = XA.vx * ux + XA.vz * uz; if (vn < 0) { XA.vx -= vn * ux; XA.vz -= vn * uz; } }
-    if (XA.st === 'swing') { XA.vy = Math.max(XA.vy, 1.5); }   // rozar a parede: subir un chisco
+    if (XA.st === 'swing' && XA.sw) XA.sw.om *= 0.6;            // bater na parede: perde velocidade
   }
   p.x = nx; p.z = nz; p.y = ny;
   // aterrar
   floor = xaFloor(p.x, p.z, p.y + 0.6);
-  if (XA.st !== 'ground' && p.y <= floor && XA.vy <= 0) {
+  if (XA.st === 'swing' && p.y < floor) { p.y = floor; }   // rozar o chan sen soltar a corda
+  else if (XA.st !== 'ground' && p.y <= floor && XA.vy <= 0) {
     p.y = floor; const hit = -XA.vy; XA.vy = 0; XA.st = 'ground'; XA.anchor = null;
     XA.vx *= 0.75; XA.vz *= 0.75; if (hit > 9 && G.shake !== undefined) G.shake = Math.min(1, hit / 30);
     if (inRiver(p.x, p.z)) xaSplash(p, 20);

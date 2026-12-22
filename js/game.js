@@ -1104,10 +1104,10 @@ function simulate(dt, menu) {
   if (!menu) updateCine(dt);
   if (!menu) updateSajoni(dt);
   G.poseDt = dt;
-  const _ave = typeof aveActive === 'function' && aveActive(), _avV = G.player.ped && G.player.ped.visible; if (_ave) G.player.ped.visible = false;
+  const _ave = (typeof aveActive === 'function' && aveActive()) || (typeof xamActive === 'function' && xamActive()), _avV = G.player.ped && G.player.ped.visible; if (_ave) G.player.ped.visible = false;
   for (const p of peds) world.crowd.pose(p);
   if (typeof updateHeroes === 'function') updateHeroes();
-  if (_ave) G.player.ped.visible = _avV; if (typeof updateAveSprite === 'function') updateAveSprite();
+  if (_ave) G.player.ped.visible = _avV; if (typeof updateAveSprite === 'function') updateAveSprite(); if (typeof updateXaciaModel === 'function') updateXaciaModel(dt);
   if (typeof virginiaOverlays === 'function') virginiaOverlays();
   if (typeof carudeOverlays === 'function') carudeOverlays();
   if (typeof medTunics === 'function') medTunics();
