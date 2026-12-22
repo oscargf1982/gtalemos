@@ -138,37 +138,26 @@ function xaFloor(x, z, y) {
 /* mellor punto de enganche: unha cornixa por riba e por diante */
 function xaAnchor(p) {
   const sp = Math.hypot(XA.vx, XA.vz);
-  // dirección desexada: a da velocidade se imos rápido; se non, cara a onde mira a cámara
+  // dirección de avance: a da velocidade se imos rápido; se non, cara a onde mira a cámara (e o stick a corrixe)
   let dx = sp > 3 ? XA.vx / sp : -Math.sin(camYaw), dz = sp > 3 ? XA.vz / sp : -Math.cos(camYaw);
   if (Math.hypot(IN.mx, IN.my) > 0.2) { const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw), wx = fx * IN.my - fz * IN.mx, wz = fz * IN.my + fx * IN.mx, l = Math.hypot(wx, wz) || 1; dx = dx * 0.4 + wx / l * 0.6; dz = dz * 0.4 + wz / l * 0.6; const l2 = Math.hypot(dx, dz) || 1; dx /= l2; dz /= l2; }
+  XA.fwd = { x: dx, z: dz };
   let best = null, bs = -1e9;
+  // ideal: unha cornixa ALTA a un lado (4-14 m) e un pouco por diante (6-14 m); nada de enganchar de fronte
   const score = (x, y, z) => {
-    const ox = x - p.x, oz = z - p.z, h = Math.hypot(ox, oz); if (h < 5 || h > 34) return;
-    const ahead = (ox * dx + oz * dz) / h; if (ahead < 0.25) return;
+    const ox = x - p.x, oz = z - p.z, fa = ox * dx + oz * dz, fs = Math.abs(ox * dz - oz * dx);
+    if (fa < 1.5 || fa > 30 || fs > 22) return;
     const up = y - p.y; if (up < 3 || y - groundH(x, z) < 5.5) return;
-    const side = Math.abs(ox * dz - oz * dx);
-    const s = ahead * 2 - Math.abs(h - 16) * 0.12 + Math.min(up, 22) * 0.12 - Math.max(0, 3 - side) * 0.15 + Math.min(side, 8) * 0.04;
+    const s = -Math.abs(fa - 10) * 0.15 - Math.max(0, 3.5 - fs) * 1.2 - Math.max(0, fs - 12) * 0.25 + Math.min(up, 22) * 0.14 + Math.min(fs, 8) * 0.05;
     if (s > bs) { bs = s; best = { x, y, z }; }
   };
-  // árbores e obxectos: o enganche desprázase 1,6 m de lado para que o arco non pase polo tronco
-  for (const q of xaPointsNear(p.x + dx * 18, p.z + dz * 18, 30)) {
-    const ox = q.x - p.x, oz = q.z - p.z, h = Math.hypot(ox, oz) || 1, sd = (ox * dz - oz * dx) >= 0 ? 1 : -1;
-    score(q.x - oz / h * 1.6 * sd, q.y, q.z + ox / h * 1.6 * sd);
-  }
-  for (const b of xaNear(p.x + dx * 18, p.z + dz * 18, 30)) {
+  for (const q of xaPointsNear(p.x + dx * 10, p.z + dz * 10, 26)) score(q.x, q.y, q.z);
+  for (const b of xaNear(p.x + dx * 10, p.z + dz * 10, 26)) {
     const top = b._top, P = b.poly;
     if (top < p.y + 3.5) continue;                         // ten que quedar por riba
     for (let i = 0; i < P.length; i++) {
-      const a = P[i], c = P[(i + 1) % P.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]), n = Math.max(1, Math.round(L / 5));
-      for (let k = 0; k <= n; k++) {
-        const t = k / n, x = a[0] + (c[0] - a[0]) * t, z = a[1] + (c[1] - a[1]) * t;
-        const ox = x - p.x, oz = z - p.z, h = Math.hypot(ox, oz); if (h < 6 || h > 34) continue;
-        const ahead = (ox * dx + oz * dz) / h; if (ahead < 0.25) continue;
-        const up = top - p.y, side = Math.abs(ox * dz - oz * dx);
-        // ideal: uns 16 m por diante, de lado (como un balanceo de verdade) e ben alto
-        const s = ahead * 2 - Math.abs(h - 16) * 0.12 + Math.min(up, 22) * 0.12 - Math.max(0, 3 - side) * 0.15 + Math.min(side, 8) * 0.04;
-        if (s > bs) { bs = s; best = { x, y: top + 0.2, z }; }
-      }
+      const a = P[i], c = P[(i + 1) % P.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]), n = Math.max(1, Math.round(L / 3));
+      for (let k = 0; k <= n; k++) { const t = k / n; score(a[0] + (c[0] - a[0]) * t, top + 0.2, a[1] + (c[1] - a[1]) * t); }
     }
   }
   return best;
@@ -176,24 +165,29 @@ function xaAnchor(p) {
 
 function xaAttach(p, fromGround) {
   const a = xaAnchor(p); if (!a) return false;
-  // péndulo nun plano vertical: ángulo θ dende a vertical baixo o agarre (negativo = detrás)
-  const hx = p.x - a.x, hz = p.z - a.z, hd = Math.hypot(hx, hz), dy = a.y - (p.y + 1.7);
-  let ux, uz;
-  if (hd > 0.5) { ux = -hx / hd; uz = -hz / hd; } else { const sp = Math.hypot(XA.vx, XA.vz) || 1; ux = XA.vx / sp || Math.sin(p.yaw); uz = XA.vz / sp || Math.cos(p.yaw); }
+  // o balanceo faise cara adiante: o péndulo vive no plano vertical que pasa por nós na dirección de avance;
+  // o punto de enganche real (de lado) proxéctase nese plano e a corda debúxase ata o punto real
+  const ux = XA.fwd.x, uz = XA.fwd.z, nx = -uz, nz = ux;
+  const lat = (a.x - p.x) * nx + (a.z - p.z) * nz, vx = a.x - nx * lat, vz = a.z - nz * lat;   // agarre virtual no plano
+  const hd = (p.x - vx) * ux + (p.z - vz) * uz, dy = a.y - (p.y + 1.7);
   const d = Math.hypot(hd, dy), maxL = a.y - groundH(a.x, a.z) - 2.2;       // o punto máis baixo do arco non toca o chan
   const L = Math.max(4, Math.min(d, maxL));
-  const th = -Math.atan2(hd, Math.max(0.3, dy));
-  // velocidade angular inicial a partir da velocidade que levabamos (compoñente tanxencial)
+  const th = Math.atan2(hd, Math.max(0.3, dy));
   const tx = Math.cos(th), ty = Math.sin(th);
   let om = ((XA.vx * ux + XA.vz * uz) * tx + XA.vy * ty) / L;
   if (fromGround) om = Math.max(om, 1.6 / Math.sqrt(L));                 // dende o chan: arrinque cara adiante
-  XA.anchor = a; XA.sw = { th, om, L, ux, uz, ox: p.x - (a.x + ux * L * Math.sin(th)), oy: p.y - (a.y - L * Math.cos(th) - 1.7), oz: p.z - (a.z + uz * L * Math.sin(th)) };
+  om = Math.max(om, 0.4);
+  const vA = { x: vx, y: a.y, z: vz };
+  XA.anchor = a; XA.vanchor = vA;
+  XA.sw = { th, om, L, ux, uz, ox: p.x - (vA.x + ux * L * Math.sin(th)), oy: p.y - (vA.y - L * Math.cos(th) - 1.7), oz: p.z - (vA.z + uz * L * Math.sin(th)) };
   XA.st = 'swing';
   if (G.sfx && G.sfx.whoosh) G.sfx.whoosh();
   return true;
 }
 function xaRelease() {
-  XA.st = 'air'; XA.anchor = null;
+  // conservar o avance: aínda que se solte arriba de todo (subindo en vertical), segue cara adiante
+  if (XA.sw) { const f = XA.sw, v = Math.hypot(XA.vx, XA.vy, XA.vz), hs = XA.vx * f.ux + XA.vz * f.uz, want = 0.75 * v + 3; if (hs < want) { XA.vx += f.ux * (want - hs); XA.vz += f.uz * (want - hs); } }
+  XA.st = 'air'; XA.anchor = null; XA.vanchor = null;
   if (XA.vy > 0) XA.vy = XA.vy * 1.35 + 4;          // fase ascendente: a inercia lánzaa máis arriba
   else XA.vy += 1.5;
   XA.vx *= 1.1; XA.vz *= 1.1;
@@ -256,13 +250,13 @@ function xaciaFoot(dt) {
   let nx, ny, nz;
   if (XA.st === 'swing' && XA.anchor) {
     // manter premido: o balanceo bombea enerxía ata chegar á altura do agarre (θ = 90°)
-    const W = XA.sw, A = XA.anchor;
+    const W = XA.sw, A = XA.vanchor || XA.anchor;
     W.om += -(XA_G / W.L) * Math.sin(W.th) * dt;
     // bombeo: a velocidade angular vai cara á xusta para chegar ata θ≈90° (altura do agarre)
     const req = Math.sqrt(Math.max(0, 2 * XA_G / W.L * (Math.cos(W.th) - Math.cos(1.52))));
     if (W.om > -0.2 && W.th < 1.5) W.om += (Math.max(req, 0.8) - W.om) * Math.min(1, dt * 3.5);
     // a dirección pódese ir curvando co stick
-    if (mag > 0.05) { const want = Math.atan2(wx / wl, wz / wl), cur = Math.atan2(W.ux, W.uz), na = cur + clamp(angDiff(cur, want), -1, 1) * 0.9 * dt; W.ux = Math.sin(na); W.uz = Math.cos(na); }
+    if (mag > 0.05) { const want = Math.atan2(wx / wl, wz / wl), cur = Math.atan2(W.ux, W.uz), na = cur + clamp(angDiff(cur, want), -1, 1) * 0.9 * dt; W.ux = Math.sin(na); W.uz = Math.cos(na); const R = XA.anchor, nx = -W.uz, nz = W.ux, lat = (R.x - p.x) * nx + (R.z - p.z) * nz, vx = R.x - nx * lat, vz = R.z - nz * lat; A.x = lerp(A.x, vx, Math.min(1, dt * 3)); A.z = lerp(A.z, vz, Math.min(1, dt * 3)); }
     W.th += W.om * dt;
     const k = Math.min(1, dt * 6); W.ox -= W.ox * k; W.oy -= W.oy * k; W.oz -= W.oz * k;   // suavizar o enganche
     const sn = Math.sin(W.th), cs = Math.cos(W.th);
