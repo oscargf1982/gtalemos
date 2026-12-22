@@ -423,6 +423,8 @@ function buildOSMBuildings(B, F) {
     const edges = taken || new Map(); let acc = 0; ord.forEach((i, k) => { edges.set(i, { F, Lt, u0: acc / Lt, u1: (acc + lens[k]) / Lt }); acc += lens[k]; });
     SPEC.set(b, edges); G.fachadasOK = (G.fachadasOK || 0) + 1; for (const i of ord) SPEC_SEGS.push({ b, a: P[i], c: P[(i + 1) % P.length] }); (G.specDbg = G.specDbg || {})[F.id] = { b, list };
   }
+  const tenis = AREAS.filter(a => a.t === 'pitch' && a.sp === 'tennis').map(a => a.p);
+  const onTennis = (P, cx, cz) => tenis.some(q => { const [a, b] = polyCentroid(q); return inPoly(cx, cz, q) || inPoly(a, b, P); });
   for (const b of OSM.bldgs) {
     const P = b.p; if (P.length < 3) continue;
     const [cx, cz] = polyCentroid(P);
@@ -431,6 +433,7 @@ function buildOSMBuildings(B, F) {
     if (b.cat) {
       // edificios do Catastro: só se omiten se pisan un edificio feito a man (ou nas zonas que deben quedar baleiras)
       if ((G.keepEmpty || []).some(q => inPoly(cx, cz, q))) continue;
+      if (onTennis(P, cx, cz)) continue;   // nas pistas de tenis non hai casas
       const forced = SPEC.has(b) && [...SPEC.get(b).values()].some(e => e.F.force);
       if (!forced && customCover(P) > 0.25) continue;
     } else if (reservedAt(cx, cz) || G.monumentZones.some(q => inPoly(cx, cz, q))) continue;

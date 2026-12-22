@@ -440,7 +440,31 @@ function buildBottles(scene) {
 }
 
 /* ---------- Árbores ---------- */
+// ningunha árbore na calzada nin metida nun edificio
+const TREE_EDIF = new Set(['torre', 'mosteiro', 'igrexa', 'colexio', 'clarisas', 'estacion', 'museo', 'ferroviario', 'conservatorio', 'edificio', 'hostal', 'hotel', 'concello', 'pabellon']);
+function treeInBuilding(x, z, m) {
+  if (!treeInBuilding.grid) {
+    const g = treeInBuilding.grid = new Map();
+    for (const b of G.buildingsList) { const bb = polyBox(b.poly);
+      for (let i = Math.floor((bb.x0 - 3) / 32); i <= Math.floor((bb.x1 + 3) / 32); i++) for (let j = Math.floor((bb.z0 - 3) / 32); j <= Math.floor((bb.z1 + 3) / 32); j++) { const k = i + ',' + j; if (!g.has(k)) g.set(k, []); g.get(k).push(b.poly); } }
+  }
+  for (const P of treeInBuilding.grid.get(Math.floor(x / 32) + ',' + Math.floor(z / 32)) || []) {
+    if (inPoly(x, z, P)) return true;
+    for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+      const ax = P[j][0], az = P[j][1], ex = P[i][0] - ax, ez = P[i][1] - az, t = clamp(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1), 0, 1);
+      if (Math.hypot(x - ax - ex * t, z - az - ez * t) < m) return true;
+    }
+  }
+  return (G.colGrid.get(x, z) || []).some(o => {
+    if (!TREE_EDIF.has(o.tag)) return false;
+    if (o.k === 'b') return x > o.x0 - m && x < o.x1 + m && z > o.z0 - m && z < o.z1 + m;
+    if (o.k === 'o') { const [lx, lz] = obbLocal(o, x, z); return Math.abs(lx) < o.hx + m && Math.abs(lz) < o.hz + m; }
+    return Math.hypot(x - o.x, z - o.z) < o.r + m;
+  });
+}
+function treeBlocked(x, z, s = 1) { return !!inRoad(x, z, 0.6) || treeInBuilding(x, z, 1.6 * s); }
 function buildTrees(scene, Q) {
+  treeInBuilding.grid = null;
   const trees = [];
   // parques e xardíns de OSM
   for (const a of AREAS) {
@@ -490,6 +514,7 @@ function buildTrees(scene, Q) {
   const crown2 = new THREE.IcosahedronGeometry(1.8, 1); crown2.translate(1.3, 5.2, 0.6);
   const crownG = mergeGeos([crown, crown2]);
   const trunk = new THREE.CylinderGeometry(0.18, 0.32, 5, 7); trunk.translate(0, 2.5, 0);
+  { const n = trees.length; let k = 0; for (const t of trees) if (!treeBlocked(t[0], t[1], t[2])) trees[k++] = t; trees.length = k; G.nTreesOff = n - k; }
   const ti = new THREE.InstancedMesh(trunk, MAT.trunk, trees.length), ci = new THREE.InstancedMesh(crownG, MAT.leaves, trees.length), o = new THREE.Object3D(), c = new THREE.Color();
   trees.forEach(([x, z, s, h], i) => {
     const y = h !== undefined ? h : Math.max(0, terrainH(x, z));
@@ -500,7 +525,7 @@ function buildTrees(scene, Q) {
   });
   ti.castShadow = ci.castShadow = true; ti.receiveShadow = ci.receiveShadow = true;
   scene.add(ti, ci);
-  const pines = G.hillPines;
+  const pines = G.hillPines.filter(([x, , z]) => !treeBlocked(x, z, 1)); G.nTreesOff += G.hillPines.length - pines.length; G.hillPines = pines;
   const pc = mergeGeos([xform(new THREE.ConeGeometry(2.2, 5, 8), 0, 6.5, 0), xform(new THREE.ConeGeometry(1.6, 4, 8), 0, 9, 0), xform(new THREE.ConeGeometry(2.6, 4, 8), 0, 4.5, 0)]);
   const pt = new THREE.CylinderGeometry(0.15, 0.28, 6, 6); pt.translate(0, 3, 0);
   const pti = new THREE.InstancedMesh(pt, MAT.trunk, pines.length), pci = new THREE.InstancedMesh(pc, MAT.pine, pines.length);
