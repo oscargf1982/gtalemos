@@ -216,7 +216,7 @@ function gotShirt() { G.quest.state = 'return'; saveQuest(); toast('Tes a camise
 
 /* ---------- actualización ---------- */
 function nearNPC() {
-  if (G.player.car) return null;
+  if (G.player.car || G.xacia) return null;
   const me = G.player.ped; let best = null, bd = 3.2;
   for (const n of NPCS) { const d = Math.hypot(n.p.x - me.x, n.p.z - me.z) - (n.id === 'spasic' ? 2 : 0); if (d < bd) { bd = d; best = n; } }
   return best;
@@ -229,7 +229,7 @@ function updateStory(dt) {
     if (n.overlay) { pedMatrix('torso', p.idx, n.overlay.matrix); n.overlay.matrixWorldNeedsUpdate = true; n.overlay.visible = p.visible; }
     n.tag.position.set(p.x, p.y + h + 0.35, p.z);
     const has = (n.id === 'pacho' && (q.state === 'none' || q.state === 'return')) || (n.id === 'emre' && q.state === 'go') || (n.id === 'spasic' && G.quest2.state === 'none') || (n.id === 'ivan' && !G.ivanMet);
-    n.bub.visible = has && !G.dialog; n.bub.position.set(p.x, p.y + h + 0.95 + Math.sin(G.t * 3) * 0.08, p.z);
+    n.bub.visible = has && !G.dialog && !G.xacia; n.bub.position.set(p.x, p.y + h + 0.95 + Math.sin(G.t * 3) * 0.08, p.z);
     const d = Math.hypot(camera.position.x - p.x, camera.position.z - p.z); n.tag.visible = d < 40;
     if (n.ball) { // toques co balón cando non fala
       const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), t = G.t * 3.2;
@@ -248,8 +248,8 @@ function updateStory(dt) {
   updatePlayerCap();
   updateFine(dt);
   // obxectivo no HUD se non hai outra misión
-  if (!G.mission && !(q.state === 'go' || q.state === 'return')) spasicObjective(dt);
-  if (!G.mission && (q.state === 'go' || q.state === 'return')) {
+  if (!G.xacia && !G.mission && !(q.state === 'go' || q.state === 'return')) spasicObjective(dt);
+  if (!G.xacia && !G.mission && (q.state === 'go' || q.state === 'return')) {
     $('mission').hidden = false; $('mName').textContent = 'Unha camiseta para Pancho Camisolas';
     $('mText').textContent = q.state === 'go' ? 'Busca a Jusé no andén 1 da estación' : 'Leva a camiseta a Pancho Camisolas (Praza da Compañía)';
     $('mTimer').textContent = '';
@@ -325,7 +325,9 @@ function spasicPt(a) {
 function updateSpasic(dt) {
   const n = NPCS.find(x => x.id === 'spasic'); if (!n) return;
   const p = n.p, me = G.player.car || G.player.ped, near = Math.hypot(me.x - p.x, me.z - p.z) < 7.5;
-  const target = (near || (G.dialog && p.talking)) ? 0 : 3.4;
+  // na historia da Xacia: escapa mentres o persegue
+  const X = G.xacia && typeof XA !== 'undefined' && XA.mission, foxe = X && X.started && X.def.steps[X.s] && X.def.steps[X.s].t === 'chase';
+  const target = foxe ? 7.5 : (near || (G.dialog && p.talking)) ? 0 : 3.4;
   n.speed = lerp(n.speed, target, Math.min(1, dt * 2));
   n.ang += dt * n.speed / 19;
   const [bx, bz] = spasicPt(n.ang), [bx2, bz2] = spasicPt(n.ang + 0.02);

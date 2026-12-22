@@ -357,28 +357,6 @@ function xaciaCamera(dt) {
    HISTORIA E MISIÓNS
    ========================================================== */
 const XA_START = { x: -128, z: 168 };      // beira do Cabe xunto á Ponte Vella
-function xaMissions() {
-  const T = G.torre || { x: 205, z: 66 };
-  return [
-    { id: 'voo', name: 'Primeiro voo', time: 0, hour: 11,
-      intro: [['A Xacia', 'Douscentos anos na poza da Ponte Vella e hoxe saio a mirar. A vila medrou... e o río, minguou.'], ['A Xacia', 'Imos ver se as cordas de auga aínda me aguantan. Ata a Torre da Homenaxe, de cornixa en cornixa.']],
-      tip: isTouch ? 'AUGA: a primeira pulsación salta; a segunda, xa no aire, engancha a corda e mantela premida para balancearte. Se non hai onde enganchar, planeas. Contra unha fachada, trepas por ela.' : 'Espazo: a primeira pulsación salta; a segunda, xa no aire, engancha a corda e mantela premida para balancearte. Se non hai onde enganchar, planeas. Se chocas cunha fachada, trepas (W sobe, S baixa, Espazo salta fóra).',
-      rings: [[-100, 120], [-40, 210], [30, 262], [110, 170], [T.x, T.z, 'torre']],
-      outro: [['A Xacia', 'Dende aquí vese todo: o Cabe, o mosteiro, as vías... e unha mancha escura augas arriba.']] },
-    { id: 'lixo', name: 'Lixo no Cabe', time: 150, hour: 13, items: 6,
-      intro: [['A Xacia', 'Bolsas, latas, unha cadeira de praia! Alguén confunde o meu río cun colector.'], ['A Xacia', 'Recolle o lixo que flota antes de que a corrente o leve ao Miño.']],
-      tip: 'Achégate a cada bolsa que flota (salta á auga: alí es moi rápida).',
-      outro: [['A Xacia', 'Seis menos. Pero isto non o tiraron os veciños: o lixo baixa todo do mesmo sitio.']] },
-    { id: 'tellados', name: 'A carreira dos tellados', time: 80, hour: 18,
-      intro: [['A Xacia', 'Na Rúa do Cardeal díxolle un rapaz a outro que unha «sirena» anda polos tellados. Que aprendan como corre unha xacia.'], ['A Xacia', 'Aros por riba do Cardeal ata a Praza de España, sen tocar o chan se podes.']],
-      rings: [[-224, 580], [-200, 537], [-147, 442], [-92, 357], [-23, 281], [38, 266]],
-      outro: [['A Xacia', 'Ninguén me viu. Ou case ninguén: un señor da Fraternal xura que viu pasar unha troita xigante.']] },
-    { id: 'verteduro', name: 'O verteduro', time: 0, hour: 22.5,
-      intro: [['A Xacia', 'De noite cheira a gasóleo. A mancha sobe río arriba, cara ao Club Fluvial.'], ['A Xacia', 'Segue o rastro escuro na auga e atopa de onde sae.']],
-      rings: [[30, -150], [150, -200], [230, -330], [270, -440]], valve: [296, -505],
-      outro: [['A Xacia', 'Unha tubaxe vella, aberta de noite para aforrar unha depuradora. Pechada queda.'], ['A Xacia', 'Mañá o Cabe baixará claro. E se volven, xa saben onde vivo: debaixo da ponte, como sempre.']] },
-  ];
-}
 function xaRingY(x, z, tag) {
   if (tag === 'torre' && G.torre) return G.torre.top + 3;
   let top = groundH(x, z) + 6;
@@ -392,92 +370,22 @@ function xaRingMesh() {
 }
 function xaHud(txt) {
   let h = XA.hud;
-  if (!h) { h = XA.hud = document.createElement('div'); h.id = 'xaHud'; h.style.cssText = 'position:fixed;left:50%;top:max(14px,env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:6;background:#0b1e24e6;color:#dff8ff;border:1px solid #5fe0ff66;border-radius:8px;padding:6px 14px;font:700 15px Barlow,sans-serif;pointer-events:none;white-space:nowrap'; document.body.appendChild(h); }
+  if (!h) { h = XA.hud = document.createElement('div'); h.id = 'xaHud'; h.style.cssText = 'position:fixed;left:50%;top:max(62px,env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:6;background:#0b1e24e6;color:#dff8ff;border:1px solid #5fe0ff66;border-radius:8px;padding:6px 14px;font:700 15px Barlow,sans-serif;pointer-events:none;white-space:nowrap'; document.body.appendChild(h); }
   h.hidden = !txt; if (txt) h.textContent = txt;
 }
 function xaSay(lines, then) {
   openDialog(lines.map(([w, t]) => ({ who: w, text: t })).concat(then ? [() => then()] : []));
 }
-function xaStartMission(i) {
-  const L = xaMissions(), M = L[i];
-  if (!M) { xaEnd(); return; }
-  save.xacia.step = i; persist();
-  G.hour = M.hour; envTimer = 0; lastEnvHour = -99;
-  XA.mission = { i, def: M, ring: 0, t: 0, got: 0, items: [], done: false, started: false };
-  bigMsg(`CAPÍTULO ${i + 1}`, M.name);
-  setTimeout(() => xaSay(M.intro, () => { XA.mission.started = true; if (M.tip) toast(M.tip, 6); if (M.items) xaSpawnItems(M.items); }), 1400);
-}
-function xaSpawnItems(n) {
-  // bolsas e latas flotando no tramo do Malecón
-  const pts = RIVER.filter(([x, z]) => z > -160 && z < 200 && x > -160 && x < 200);
-  const mat = new THREE.MeshStandardMaterial({ color: 0xe8e2d0, roughness: 0.7 });
-  for (let k = 0; k < n; k++) {
-    const [x, z] = pts[Math.floor((k + 0.5) / n * pts.length)] || [0, 0];
-    const m = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), mat); m.scale.set(1.3, 0.6, 1); m.position.set(x + (k % 2 ? 2 : -2), -0.95, z);
-    G.scene.add(m); XA.mission.items.push(m);
-  }
-}
-function xaFinishMission() {
-  const X = XA.mission; if (!X || X.done) return; X.done = true;
-  for (const m of X.items) G.scene.remove(m);
-  if (XA.ringMesh) XA.ringMesh.visible = false; G.curTarget = null; xaHud(null);
-  if (G.sfx && G.sfx.cash) G.sfx.cash();
-  bigMsg('CAPÍTULO SUPERADO', X.def.name);
-  setTimeout(() => xaSay(X.def.outro, () => { XA.mission = null; save.xacia.step = X.i + 1; persist(); setTimeout(() => xaStartMission(X.i + 1), 1500); }), 1600);
-}
-function xaFail(why) {
-  const X = XA.mission; if (!X) return;
-  for (const m of X.items) G.scene.remove(m);
-  toast(why + ' Volve tentalo.', 4); XA.mission = null; xaHud(null);
-  setTimeout(() => xaStartMission(X.i), 2500);
-}
-function xaEnd() {
-  save.xacia.step = 99; persist(); xaHud(null);
-  bigMsg('A XACIA DO CABE', 'Fin · o río segue a correr');
-  setTimeout(() => toast('Podes seguir balanceándote por Monforte canto queiras.', 6), 3500);
-}
-function updateXaciaMission(dt) {
-  const X = XA.mission; if (!X || !X.started || X.done || G.dialog) { if (XA.ringMesh && (!X || X.done)) XA.ringMesh.visible = false; return; }
-  const M = X.def, p = G.player.ped; X.t += dt;
-  if (M.time && X.t > M.time) { xaFail('Acabouse o tempo.'); return; }
-  const left = M.time ? ` · ${Math.max(0, Math.ceil(M.time - X.t))} s` : '';
-  if (M.rings && X.ring < M.rings.length) {
-    const [rx, rz, tag] = M.rings[X.ring], ry = xaRingY(rx, rz, tag), ring = xaRingMesh();
-    ring.visible = true; ring.position.set(rx, ry, rz); ring.rotation.y = XA.t * 1.2; ring.material.opacity = 0.65 + Math.sin(XA.t * 5) * 0.2;
-    G.curTarget = { x: rx, z: rz };
-    xaHud(`${M.name} · aro ${X.ring + 1}/${M.rings.length}${left}`);
-    if (Math.hypot(p.x - rx, p.y + 1 - ry, p.z - rz) < 4.6 || (tag === 'torre' && Math.hypot(p.x - rx, p.z - rz) < 8 && p.y > ry - 6)) {
-      X.ring++; if (G.sfx && G.sfx.ding) G.sfx.ding(); xaSplash({ x: rx, z: rz }, 0);
-      for (let i = 0; i < 18; i++) world.smoke.emit(rx, ry, rz, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, 0.3, 0.8, 0x9be8ff, 0.8);
-    }
-    return;
-  }
-  if (M.items) {
-    const left2 = X.items.filter(m => m.parent);
-    for (const m of left2) { m.position.y = -0.95 + Math.sin(XA.t * 2 + m.position.x) * 0.08; if (Math.hypot(p.x - m.position.x, p.z - m.position.z) < 2.2 && p.y < 1.5) { G.scene.remove(m); X.got++; if (G.sfx && G.sfx.ding) G.sfx.ding(); } }
-    const rest = X.items.filter(m => m.parent);
-    if (rest.length) { const n = rest.reduce((a, m) => Math.hypot(m.position.x - p.x, m.position.z - p.z) < Math.hypot(a.position.x - p.x, a.position.z - p.z) ? m : a); G.curTarget = { x: n.position.x, z: n.position.z }; xaHud(`${M.name} · ${X.got}/${M.items}${left}`); return; }
-  }
-  if (M.valve && !X.valveDone) {
-    const [vx, vz] = M.valve; G.curTarget = { x: vx, z: vz }; xaHud(`${M.name} · pecha a válvula`);
-    if (!X.valveMesh) { const g = new THREE.Group(), pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 4, 12), new THREE.MeshStandardMaterial({ color: 0x5a5048, roughness: 0.8 })); pipe.rotation.z = Math.PI / 2; g.add(pipe); const w = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.08, 6, 16), new THREE.MeshStandardMaterial({ color: 0xc0392b })); w.position.set(0, 0.9, 0); w.rotation.x = Math.PI / 2; g.add(w); g.position.set(vx, groundH(vx, vz) + 0.5, vz); G.scene.add(g); X.items.push(g); X.valveMesh = g; }
-    if (Math.random() < 0.5) world.smoke.emit(vx + 2, groundH(vx, vz) + 0.3, vz, 0.5, 0.2, 0, 0.6, 2.5, 0x111111, 0.6);
-    if (Math.hypot(p.x - vx, p.z - vz) < 3) { X.valveDone = true; xaFinishMission(); }
-    return;
-  }
-  xaFinishMission();
-}
-
 /* ---------- menú e arranque ---------- */
 function initXaciaMenu() {
   if ($('btnXacia')) return;
   const after = $('martinBox') || $('btnMartin') || $('btnPlay'); if (!after) return;
   const b = document.createElement('button'); b.className = 'btn'; b.id = 'btnXacia'; b.innerHTML = 'A Xacia do Cabe<br><small>balancéate pola vila</small>'; b.style.lineHeight = '0.95';
   after.after(b);
-  b.onclick = () => startXacia(!(save.xacia && save.xacia.step > 0 && save.xacia.step < 99) ? true : false);
+  b.onclick = () => startXacia(!(save.xacia && save.xacia.v === XAH_V && save.xacia.step > 0 && save.xacia.step < 99));
 }
 function startXacia(fresh) {
-  if (!save.xacia || fresh) save.xacia = { step: 0 };
+  if (!save.xacia || fresh) save.xacia = { step: 0, v: XAH_V };
   G.xacia = true;
   ['btnMartin', 'martinBox', 'btnStory', 'storyPwd', 'btnXacia'].forEach(id => { if ($(id)) $(id).hidden = true; });
   // aspecto: pel clara con reflexos de auga, cabelo longo verde escuro, escamas turquesa
@@ -493,6 +401,7 @@ function xaciaAfterIntro() {
   p.x = XA_START.x; p.z = XA_START.z; p.y = xaFloor(p.x, p.z, 0);
   const i = save.xacia.step || 0;
   if (i >= 99) { toast('A Xacia do Cabe · modo libre de balanceo', 4); return; }
-  if (i === 0) bigMsg('A XACIA DO CABE', 'Unha lenda da Ribeira Sacra, en Monforte');
+  if (i === 0) bigMsg('A XACIA DO CABE', 'A Cuncha do Pacto');
+  setTimeout(() => toast(isTouch ? 'AUGA: a primeira pulsación salta; a segunda engancha a corda. Mantén para balancearte ou planear.' : 'Espazo: a primeira pulsación salta; a segunda engancha a corda. Mantén para balancearte ou planear.', 7), 9000);
   setTimeout(() => xaStartMission(i), i === 0 ? 2600 : 600);
 }
